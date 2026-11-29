@@ -70,9 +70,11 @@ That changes the trust model:
 - The iframe is sandboxed by civitai.com — `allow-same-origin` is not granted to
   third-party blocks, so `window.parent.document` is unreachable and reading
   `localStorage` throws (hence `@civitai/sdk/safe-storage`).
-- 🔴 `allow-modals` is not granted either, so native dialogs do nothing:
-  `window.confirm`, `alert`, `prompt` and `print` return at once without
-  showing anything (`confirm` returns `false`, `prompt` returns `null`). A
+- 🔴 `allow-modals` is not granted either (this starter's manifest does not
+  declare it, and the unverified tier allows only `allow-scripts allow-forms`),
+  so native dialogs do nothing: `window.confirm`, `alert`, `prompt` and `print`
+  return at once without showing anything (`confirm` returns `false`, `prompt`
+  returns `null`). A
   block that asks for Buzz approval with `window.confirm` reads every answer
   as "no" and silently does nothing. Ask in the block's own UI instead: an
   inline confirm button showing the quoted price, and a status message next

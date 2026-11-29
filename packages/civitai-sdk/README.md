@@ -759,6 +759,8 @@ if (done.status === 'succeeded') render(done.imageUrls);
 
 // The viewer approves the spend in the app's own UI: an inline row with the
 // price and two buttons, resolved by their press. Never window.confirm (below).
+// Keep Generate disabled while it is open, or a second press opens a second
+// row and can submit twice.
 function confirmSpend(price: number): Promise<boolean> {
   const row = document.createElement('div');
   const spend = document.createElement('button');
@@ -778,10 +780,11 @@ function confirmSpend(price: number): Promise<boolean> {
 }
 ```
 
-> **Native dialogs don't work in a block frame.** The frame is sandboxed
-> without `allow-modals`, so `window.confirm`, `alert` and `prompt` (and
-> `print`) return at once without showing anything: `confirm` returns `false`
-> and `prompt` returns `null`. A spend confirmed with `window.confirm` reads
+> **Native dialogs don't work in a block frame.** A block frame gets only the
+> sandbox tokens its manifest declares and review allows, and the unverified
+> tier allows only `allow-scripts allow-forms`. Without `allow-modals`,
+> `window.confirm`, `alert` and `prompt` (and `print`) return at once without
+> showing anything: `confirm` returns `false` and `prompt` returns `null`. A spend confirmed with `window.confirm` reads
 > every answer as "no" and never runs. Confirm in the app's own UI, as
 > `confirmSpend` above does, and show notices as text next to the action.
 
