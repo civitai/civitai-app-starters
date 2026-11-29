@@ -1,5 +1,0 @@
----
-'@civitai/sdk': minor
----
-
-`app.storage.extended<Base, Ext>(name)`: reads an EXTENSION collection (a private collection declaring `extends: { from, collection }`) merged with the other app's collection it extends, key for key, through the import that covers it. It has `get`, `list` (driven by the base, or by this app's collection with `drive: 'extension'`), `putExtension`, `deleteExtension` and `orphans` (extensions whose base is gone). The base wins a field both carry. The first call reads `info()` once and refuses `collection_not_declared`, `extensions_not_supported` (a new LOCAL 404 code: `info` lists the collection without `extends`) or `sign_in_required` with `details.reason: 'extension_sign_in_required'` for a signed-out viewer. `StorageCollectionInfo` gains `extends?`. `createFakeStorage` takes `extensions` (the platform switch): off, the default as on civitai.com today and the rollback state, a collection declaring `extends` is served as plain private storage and `info()` names no base, so `extended()` refuses `extensions_not_supported`; `true` names each base so `extended()` merges. The dev-tunnel local preview runs with it on.
