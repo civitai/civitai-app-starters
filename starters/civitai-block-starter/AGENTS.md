@@ -70,6 +70,15 @@ That changes the trust model:
 - The iframe is sandboxed by civitai.com — `allow-same-origin` is not granted to
   third-party blocks, so `window.parent.document` is unreachable and reading
   `localStorage` throws (hence `@civitai/sdk/safe-storage`).
+- 🔴 `allow-modals` is not granted either (this starter's manifest does not
+  declare it, and the unverified tier allows only `allow-scripts allow-forms`),
+  so native dialogs do nothing: `window.confirm`, `alert`, `prompt` and `print`
+  return at once without showing anything (`confirm` returns `false`, `prompt`
+  returns `null`). A
+  block that asks for Buzz approval with `window.confirm` reads every answer
+  as "no" and silently does nothing. Ask in the block's own UI instead: an
+  inline confirm button showing the quoted price, and a status message next
+  to the action.
 
 Don't try to "make this a real OAuth app." That is what the `next-app` /
 `react-pwa` starters are for.
@@ -329,8 +338,11 @@ separate.
   ```
 
   (`workflowBody` is your `WorkflowBody`; `confirmSpend`, `showMessage`,
-  `showImages` and `askRetry` stand for your own UI. `askRetry` resolves `true`
-  when the viewer presses Retry and `false` when they dismiss it.)
+  `showImages` and `askRetry` stand for your own UI. `confirmSpend` shows the
+  price with an inline confirm button and resolves `true` on that press and
+  `false` on Cancel; never `window.confirm`, which returns `false` in a block
+  frame without asking. `askRetry` resolves `true` when the viewer presses
+  Retry and `false` when they dismiss it.)
 
   Why each branch is what it is, and the rules for `kind: 'training'` and
   `quoteId` bodies (where the key is not the run's identity), are in
