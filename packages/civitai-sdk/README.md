@@ -756,7 +756,34 @@ if (submitted.status === 'failed') {
 // 3. Follow it to a final status.
 const done = await app.workflows.wait(submitted.workflowId);
 if (done.status === 'succeeded') render(done.imageUrls);
+
+// The viewer approves the spend in the app's own UI: an inline row with the
+// price and two buttons, resolved by their press. Never window.confirm (below).
+function confirmSpend(price: number): Promise<boolean> {
+  const row = document.createElement('div');
+  const spend = document.createElement('button');
+  spend.textContent = `Spend ${price} Buzz`;
+  const cancel = document.createElement('button');
+  cancel.textContent = 'Cancel';
+  row.append(spend, cancel);
+  document.body.append(row); // in practice, next to your Generate button
+  return new Promise((resolve) => {
+    const answer = (ok: boolean) => () => {
+      row.remove();
+      resolve(ok);
+    };
+    spend.addEventListener('click', answer(true), { once: true });
+    cancel.addEventListener('click', answer(false), { once: true });
+  });
+}
 ```
+
+> **Native dialogs don't work in a block frame.** The frame is sandboxed
+> without `allow-modals`, so `window.confirm`, `alert` and `prompt` (and
+> `print`) return at once without showing anything: `confirm` returns `false`
+> and `prompt` returns `null`. A spend confirmed with `window.confirm` reads
+> every answer as "no" and never runs. Confirm in the app's own UI, as
+> `confirmSpend` above does, and show notices as text next to the action.
 
 Every body kind the host accepts goes through the same seven calls — a single
 `textToImage` generation is `{ kind: 'textToImage', … }` in place of the body
