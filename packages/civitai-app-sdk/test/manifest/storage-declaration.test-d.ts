@@ -17,6 +17,7 @@ import { defineBlock } from '../../src/manifest/index.js';
 import type {
   BlockManifestV1,
   BlockStorageCollectionDeclaration,
+  BlockStorageCollectionExtends,
   BlockStorageCollectionHook,
   BlockStorageCollectionSchema,
   BlockStorageDeclaration,
@@ -330,6 +331,36 @@ defineBlock({
           // @ts-expect-error — 'viewer' or 'parent+viewer' only
           keyedBy: 'parent',
         },
+      },
+    },
+  },
+});
+
+// --- extends (civitai/civitai#10805), RESERVED ----------------------------------
+expectTypeOf<BlockStorageCollectionExtends>().toEqualTypeOf<{ from: string; collection: string }>();
+expectTypeOf<BlockStoragePrivateCollectionDeclaration['extends']>().toEqualTypeOf<
+  BlockStorageCollectionExtends | undefined
+>();
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      imports: [{ from: 'ledger-app', collections: ['entries'], access: 'read' }],
+      collections: {
+        notes: { visibility: 'private', extends: { from: 'ledger-app', collection: 'entries' } },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        // @ts-expect-error — `extends` is private-only
+        posts: { visibility: 'shared', write: 'own', extends: { from: 'ledger-app', collection: 'entries' } },
       },
     },
   },

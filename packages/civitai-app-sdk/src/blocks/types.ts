@@ -3769,6 +3769,30 @@ export interface BlockStorageCollectionHook {
 }
 
 /**
+ * RESERVED — civitai.com refuses this field until extensions are enabled, so do
+ * not declare it yet. The source of an EXTENSION collection: this private
+ * collection's document under key `k` extends the viewer's document under the
+ * same key `k` in `from`'s collection `collection`, and a reader merges the two
+ * on read (the source's value wins a property both hold;
+ * `@civitai/sdk`'s `app.storage.extended()`). The source is never written.
+ *
+ * Checked by the server, not by the schema: `storage.imports` must import
+ * `collection` from `from` with access `'read'` (never `'readwrite'`); the
+ * source must have an approved version declaring the collection, not
+ * `exportable: false`, and not itself an extension; this collection's
+ * `schema` may not declare a top-level property the source's also declares; at
+ * most 4 collections may declare `extends`; and it cannot be added, removed or
+ * changed on a collection any approved version declared. See
+ * `KNOWN_GAPS['storage-extends-server-only-rules']`.
+ */
+export interface BlockStorageCollectionExtends {
+  /** The source app's blockId (its slug): `^[a-z][a-z0-9-]{1,38}[a-z0-9]$`. */
+  from: string;
+  /** The source app's collection name: `^[a-z][a-z0-9_]{0,31}$`. */
+  collection: string;
+}
+
+/**
  * A PRIVATE collection — a separate key space per viewer, read and written
  * only by that viewer. Carries none of the shared-only fields (`write`,
  * the removed `counters` and `marks`, `showAuthor`, `dailyWritesPerAuthor`,
@@ -3795,6 +3819,13 @@ export interface BlockStoragePrivateCollectionDeclaration {
   migrations?: BlockStorageMigrationOp[];
   /** Limited rollout — see {@link BlockStorageSharedCollectionDeclaration.hook}. */
   hook?: BlockStorageCollectionHook;
+  /**
+   * RESERVED — makes this collection an EXTENSION of another app's collection;
+   * see {@link BlockStorageCollectionExtends}. Private collections of kind
+   * `'docs'` only (the canonical refuses it with `kind` `'log'`, and it does
+   * not exist on a shared collection).
+   */
+  extends?: BlockStorageCollectionExtends;
 }
 
 /**

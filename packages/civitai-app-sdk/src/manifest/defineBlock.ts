@@ -174,7 +174,7 @@ export const KNOWN_GAPS = {
     'already declare in the app\'s previous approved version; use a viewer-keyed collection, ' +
     '`keyedBy`, instead), and the ' +
     'RESERVED features (`kind` "log", `ttlSeconds`, `dailyWritesPerAuthor`, `registry`, ' +
-    '`write` "anyone" / "owner") validate offline and are refused at submit. A new or changed ' +
+    '`write` "anyone" / "owner", `extends`) validate offline and are refused at submit. A new or changed ' +
     '`hook` is in a limited rollout: it validates offline and is refused at submit for an author ' +
     'the rollout does not include. A `hook`\'s `file` ' +
     'being outside `outputDir`, present in the bundle with its `sha256`, its size, and one file ' +
@@ -206,6 +206,14 @@ export const KNOWN_GAPS = {
     'exactly. That it cannot be added, removed or changed on a collection ANY previously ' +
     'approved version declared needs those approved manifests, so it is decided by the server at ' +
     'submit. A change to it validates here.',
+  'storage-extends-server-only-rules':
+    'A collection\'s `extends` (an extension of another app\'s collection): the canonical encodes ' +
+    'its shape (`from` a blockId, `collection` a collection name, nothing else) and that it sits ' +
+    'only on a private collection of kind "docs", and Ajv enforces those exactly. The rest is the ' +
+    'server\'s, at submit: a covering `storage.imports` entry with access "read", the source app\'s ' +
+    'approved manifest declaring the collection, not `exportable: false` and not itself an ' +
+    'extension, no top-level schema property shared with the source, at most 4 extensions, and ' +
+    'that `extends` never changes on a collection any approved version declared. Those validate here.',
   'format-uri-not-enforced':
     '`assetBundleUrl` carries `format: "uri"` in addition to `pattern: "^https://"`. Ajv ignores ' +
     'unknown formats unless `ajv-formats` is installed, which would be a second optional peer for ' +
