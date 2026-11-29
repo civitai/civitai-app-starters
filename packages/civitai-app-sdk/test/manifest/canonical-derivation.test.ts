@@ -268,6 +268,26 @@ describe('NOT ABOVE THE CANONICAL: rules the previous implementation invented', 
         },
       }),
     ],
+    // `extends` (civitai/civitai#10805, an extension of another app's collection). RED
+    // before the re-vendor: an unknown key on the closed collection object. On a private
+    // collection, once with `kind` "docs" stated, beside the read import that covers it.
+    [
+      'storage: extends on a private collection, beside the read import of its source',
+      valid({
+        storage: {
+          imports: [{ from: 'ledger-app', collections: ['entries'], access: 'read' }],
+          collections: {
+            notes: { visibility: 'private', extends: { from: 'ledger-app', collection: 'entries' } },
+            ratings: {
+              kind: 'docs',
+              visibility: 'private',
+              extends: { from: 'ledger-app', collection: 'entries' },
+              indexes: { stars: 'number' },
+            },
+          },
+        },
+      }),
+    ],
     // -- storage imports (civitai/civitai#7494). RED before the re-vendor: `storage`
     // was `additionalProperties: false` with `collections` required, `exportable` was
     // an unknown key on a collection, and `apps:storage:import` was not in the scope enum.
@@ -689,6 +709,33 @@ describe('DERIVED, NOT MIRRORED: canonical rules no line of this package writes 
       'storage: keyedBy cannot be combined with marks',
       valid({ storage: { collections: { votes: { visibility: 'shared', write: 'own', keyedBy: 'parent+viewer', marks: ['vote'] } } } }),
       'storage.collections.votes.marks',
+    ],
+    // extends: its shape and "private docs only" are the canonical's; nothing in this
+    // package writes them down. What only the server checks is KNOWN_GAPS['storage-extends-server-only-rules'].
+    [
+      'storage: extends only on a private collection',
+      valid({ storage: { collections: { posts: { visibility: 'shared', write: 'own', extends: { from: 'ledger-app', collection: 'entries' } } } } }),
+      'storage.collections.posts.visibility',
+    ],
+    [
+      'storage: extends never on a kind:"log" collection',
+      valid({ storage: { collections: { events: { kind: 'log', visibility: 'private', extends: { from: 'ledger-app', collection: 'entries' } } } } }),
+      'storage.collections.events.kind',
+    ],
+    [
+      'storage: extends takes only from and collection',
+      valid({ storage: { collections: { notes: { visibility: 'private', extends: { from: 'ledger-app', collection: 'entries', via: 'urn' } } } } }),
+      'storage.collections.notes.extends.via',
+    ],
+    [
+      'storage: extends.from is a blockId',
+      valid({ storage: { collections: { notes: { visibility: 'private', extends: { from: 'Ledger_App', collection: 'entries' } } } } }),
+      'storage.collections.notes.extends.from',
+    ],
+    [
+      'storage: extends.collection is a collection name',
+      valid({ storage: { collections: { notes: { visibility: 'private', extends: { from: 'ledger-app', collection: 'Entries' } } } } }),
+      'storage.collections.notes.extends.collection',
     ],
     [
       'storage: `key` is a built-in sort key, not an index name',
@@ -1116,10 +1163,11 @@ describe('a failed discriminated oneOf reports the member the author wrote', () 
       `#/properties/analytics/properties/events/patternProperties/${NAME}` +
         `/properties/properties/patternProperties/${NAME}/allOf/1/oneOf`,
       '#/properties/storage/anyOf',
-      // The `if` that gates `keyedBy: false` (write not "own", or kind "log").
-      `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/5/if/anyOf`,
+      // The `if` that gates `keyedBy: false` (write not "own", or kind "log"). allOf/6 since
+      // the re-vendor of civitai/civitai#10805 put the `extends` rule at allOf/0.
+      `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/6/if/anyOf`,
       // write:"none" declares at least one counter or mark.
-      `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/7/then/anyOf`,
+      `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/8/then/anyOf`,
       '#/$defs/storageCollectionSchema/properties/type/anyOf',
       '#/$defs/storageCollectionSchema/properties/additionalProperties/anyOf',
       '#/$defs/storageMigrationOp/oneOf',

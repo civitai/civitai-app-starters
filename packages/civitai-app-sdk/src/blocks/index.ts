@@ -194,6 +194,7 @@ export type {
   BlockManifestV1,
   BlockSettings,
   BlockStorageCollectionDeclaration,
+  BlockStorageCollectionExtends,
   BlockStorageCollectionHook,
   BlockStorageCollectionSchema,
   BlockStorageDeclaration,

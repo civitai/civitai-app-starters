@@ -23,6 +23,7 @@ export type {
   BlockManifestGood,
   BlockManifestV1,
   BlockStorageCollectionDeclaration,
+  BlockStorageCollectionExtends,
   BlockStorageCollectionHook,
   BlockStorageCollectionSchema,
   BlockStorageDeclaration,
