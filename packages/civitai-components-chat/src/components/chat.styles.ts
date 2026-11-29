@@ -648,6 +648,36 @@ civitai-chat-turn {
   overflow-wrap: anywhere;
 }
 
+/* A share link the clipboard refused, laid out like .cvt-unsent. */
+.cvt-share-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 max(16px, calc((100% - 800px) / 2)) 8px;
+}
+
+.cvt-share-link-text {
+  flex: 1 1 100%;
+}
+
+.cvt-share-link-field {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--civitai-color-border);
+  border-radius: var(--civitai-radius, 8px);
+  background: var(--civitai-color-body);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.cvt-share-link-field:focus {
+  outline: none;
+  border-color: var(--civitai-color-primary);
+}
+
 /*
  * One minmax(0, 1fr) column, never the implicit auto one: an auto track sizes to its widest content,
  * so a code block widened the reply, the turn and the thread past a phone and everything scrolled
