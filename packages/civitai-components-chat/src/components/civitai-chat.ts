@@ -131,6 +131,12 @@ interface Unsent extends MessageFiles {
   text: string;
 }
 
+/** A panel link shown to copy; `byHand` once Copy found the clipboard refused too. */
+interface ShareLink {
+  link: string;
+  byHand: boolean;
+}
+
 /** What Put it back leaves in the message box: the message, ahead of anything typed there since. */
 function putBack(message: string, box: string): string {
   return box.trim() ? `${message}\n\n${box}` : message;
@@ -425,6 +431,8 @@ export class CivitaiChat extends LitElement {
   /** Messages that could not go and could not go back into the box, oldest first. */
   #unsent: Unsent[] = [];
   #unsentIds = 0;
+  /** A share link the clipboard refused, shown to copy until dismissed or copied. */
+  #shareLink?: ShareLink;
   /**
    * An edit that waited and came back: its message's edit box reopens with these words, only in the
    * chat and session it was written in, and once (the turn says it took it: `cvt-edit-returned`).
@@ -1284,7 +1292,8 @@ export class CivitaiChat extends LitElement {
 
   /**
    * Copies a link that opens a copy of the panel; needs `panel-link-base` unless the chat is full-page.
-   * Resolves `true` once it is on the clipboard, `false` when the viewer was shown it to copy instead.
+   * Resolves `true` once it is on the clipboard, `false` when the clipboard refused it: the chat then
+   * shows the link above the message box, in a field with a Copy button.
    */
   async sharePanel(panel: Panel): Promise<boolean> {
     const base = this.#shareBase;
@@ -1292,12 +1301,52 @@ export class CivitaiChat extends LitElement {
     const link = await panelLink(base, sharedPanelOf(panel.toSaved()));
     try {
       await navigator.clipboard.writeText(link);
+      this.#setShareLink(undefined);
       this.#notify('Link copied to clipboard.');
       return true;
     } catch {
-      window.prompt('Copy this link to share the panel:', link);
+      // Not `window.prompt`: in a block frame without `allow-modals` it returns at once and shows nothing.
+      this.#setShareLink({ link, byHand: false });
       return false;
     }
+  }
+
+  #setShareLink(shown: ShareLink | undefined): void {
+    this.#shareLink = shown;
+    this.requestUpdate();
+  }
+
+  /** Copy on the shown link: the clipboard again, from this press; refused, the link is selected to copy by hand. */
+  async #copyShareLink(): Promise<void> {
+    const shown = this.#shareLink;
+    if (!shown) return;
+    try {
+      await navigator.clipboard.writeText(shown.link);
+      this.#setShareLink(undefined);
+      this.#notify('Link copied to clipboard.');
+    } catch {
+      this.#setShareLink({ ...shown, byHand: true });
+      await this.updateComplete;
+      const field = this.renderRoot.querySelector<HTMLInputElement>('.cvt-share-link-field');
+      field?.focus();
+      field?.select();
+    }
+  }
+
+  #shareLinkBar(shown: ShareLink): TemplateResult {
+    return html`<civitai-alert color="info" class="cvt-share-link" role="group" aria-label="Share link">
+      <span class="cvt-share-link-text">${shown.byHand ? 'Copying is blocked here. The link is selected: press Ctrl+C (⌘C on a Mac) to copy it.' : 'Copy this link to share the panel:'}</span>
+      <input
+        class="cvt-share-link-field"
+        type="text"
+        readonly
+        aria-label="Link to the panel"
+        .value=${shown.link}
+        @focus=${(e: FocusEvent) => (e.target as HTMLInputElement).select()}
+      />
+      <civitai-button size="sm" variant="light" @click=${() => void this.#copyShareLink()}>Copy</civitai-button>
+      <civitai-button size="sm" variant="subtle" @click=${() => this.#setShareLink(undefined)}>Dismiss</civitai-button>
+    </civitai-alert>`;
   }
 
   #notify(message: string): void {
@@ -2181,6 +2230,7 @@ export class CivitaiChat extends LitElement {
               <civitai-button size="sm" variant="subtle" @click=${() => this.#dismissUnsent(unsent)}>Dismiss</civitai-button>
             </civitai-alert>`,
           )}
+          ${this.#shareLink ? this.#shareLinkBar(this.#shareLink) : nothing}
           <slot name="composer-top" class="cvt-composer-top"></slot>
           <civitai-chat-composer
             .commands=${this.#commands()}

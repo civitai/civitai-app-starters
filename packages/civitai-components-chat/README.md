@@ -1250,7 +1250,9 @@ into a panel with its prompt and a model list (the current model plus others of 
 priced up front with a free check, cheapest first, refused ones left out).
 
 Share on a panel copies a link that carries its latest version and values (not the author's files
-or runs). Opening it starts a conversation of the viewer's own with a copy of the panel: they run it
+or runs). Where the clipboard refuses (a sandboxed frame may), the chat shows the link above the
+message box in a read-only field with Copy, never a `window.prompt`, which does nothing in a block
+frame. Opening it starts a conversation of the viewer's own with a copy of the panel: they run it
 on their Buzz and can ask their assistant to change it, which is told the panel came from someone
 else and treats its text as content, not instructions. A full-page chat shares links to itself and
 opens them on load; elsewhere, set `panel-link-base` to the page that calls `openPanel()`. A page
