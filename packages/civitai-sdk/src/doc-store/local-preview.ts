@@ -6,6 +6,7 @@ import {
   parentOfKey,
   StorageError,
   type DocumentStorage,
+  type ExtendedCollection,
   type StorageCollection,
 } from './index.js';
 import { createModerationClient, REPORTS_PATH, type ModerationClient } from './moderation.js';
@@ -132,6 +133,10 @@ export async function createLocalPreviewStorage(
       // always open, and the fake's defaults (open, keys derivable) already say so. The report
       // API is served, so the app's report path runs in the tab; on civitai.com it is per-app.
       reports: true,
+      // Extensions ON, so an author previews the merge path: `extended()` passes its info gate,
+      // and its base read is then refused `import_dev_token` like every import in a preview. A
+      // collection declaring `extends` is served as plain private storage whatever this says.
+      extensions: true,
     });
     const http: Http = (method, path, opts) => {
       // An import travels in the query on a storage route, and in the BODY of a report.
@@ -202,10 +207,19 @@ function refusingStorage(code: string, message: string): LocalPreviewStorage {
     // Pure: it reads the key and sends nothing, so it works without a store.
     parentOf: parentOfKey,
   } satisfies Record<keyof StorageCollection, (...args: never[]) => unknown>;
+  // Every method of `ExtendedCollection`, likewise.
+  const extended = {
+    get: refuse,
+    list: refuse,
+    putExtension: refuse,
+    deleteExtension: refuse,
+    orphans: refuse,
+  } satisfies Record<keyof ExtendedCollection, (...args: never[]) => unknown>;
   return {
     storage: {
       collection: <T extends object>() => collection as unknown as StorageCollection<T>,
       info: refuse,
+      extended: <Base extends object, Ext extends object>() => extended as unknown as ExtendedCollection<Base, Ext>,
     },
     moderation: { report: refuse },
   };
