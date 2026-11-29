@@ -561,6 +561,19 @@ export interface StorageCollectionInfo {
      * cannot derive keys; reads are unaffected.
      */
     open?: boolean;
+    /**
+     * Present on an EXTENSION collection only: the other app's collection whose documents this
+     * private collection extends, key for key (the manifest's `extends`). What
+     * {@link DocumentStorage.extended} reads; a civitai.com that does not send it serves no
+     * extensions.
+     */
+    extends?: StorageExtends;
+}
+
+/** The base an extension collection extends: the source app's blockId and its collection there. */
+export interface StorageExtends {
+    from: string;
+    collection: string;
 }
 
 export interface StorageUsage {
@@ -643,6 +656,96 @@ export interface DocumentStorage {
      * info and usage cannot be read through an import. A `from` is refused before sending.
      */
     info(opts?: DocumentCallOptions): Promise<StorageInfo>;
+    /**
+     * An EXTENSION collection merged with its base: this app's private collection `name`, which
+     * the manifest declares with `extends: { from, collection }`, read together with that other
+     * app's collection through the import that covers it. Key `k` here extends the base's key `k`,
+     * read as the same viewer. See {@link ExtendedCollection} for each call.
+     *
+     * Nothing is sent until a call is made. The first call reads {@link info} once for this
+     * handle and refuses unless it lists `name` with `extends`:
+     *
+     * - `collection_not_declared` (404): `info` does not list `name`.
+     * - `extensions_not_supported` (404, never retried): `info` lists `name` without `extends` — a
+     *   civitai.com that does not serve extensions, or has switched them off. Read the raw
+     *   documents with `collection(name)`, which still serves them.
+     * - `sign_in_required` (401, `details.reason: 'extension_sign_in_required'`): a signed-out
+     *   viewer. An extension holds each viewer's own documents, so they have none to merge.
+     *
+     * A refused or failed `info` is not remembered: the next call asks again. A handle that passed
+     * keeps its declaration; a rollback after that is seen by a new handle.
+     */
+    extended<Base extends object = Record<string, unknown>, Ext extends object = Record<string, unknown>>(name: string): ExtendedCollection<Base, Ext>;
+}
+
+/** One merged document: the base and its extension, both raw, and their merged `data`. */
+export interface ExtendedDocument<Base extends object = Record<string, unknown>, Ext extends object = Record<string, unknown>> {
+    key: string;
+    /**
+     * `{ ...extension.data, ...base.data }`: the BASE wins a field both declare. The platform
+     * refuses such a collision at submit, but the base app can add the field later, and its data
+     * is never masked by another app's. `base.data` alone when there is no extension.
+     */
+    data: Base & Partial<Ext>;
+    base: StorageDocument<Base>;
+    /** `null`: the viewer has no extension of this base document (none yet, or deleted). */
+    extension: StorageDocument<Ext> | null;
+}
+
+export interface ExtendedPage<Base extends object = Record<string, unknown>, Ext extends object = Record<string, unknown>> {
+    items: ExtendedDocument<Base, Ext>[];
+    /** `null` exactly when the DRIVING collection has no next page. */
+    nextCursor: string | null;
+}
+
+/** {@link ExtendedCollection.list}'s query: which collection drives it, and that collection's query. */
+export interface ExtendedListQuery extends DocumentListQuery {
+    /**
+     * `base` (the default): the base collection is listed with this query (its indexes, sorts and
+     * cursor), and each page's extensions are fetched by key. Extension gaps never shift a page.
+     *
+     * `extension`: this app's collection is listed with this query (ITS indexes), and each page's
+     * bases are fetched by key. A document whose base is gone or unreadable is dropped, so a page
+     * may hold fewer than `limit` items, or none, while `nextCursor` still leads on: follow it
+     * until it is `null`, never stop at a short page. {@link ExtendedCollection.orphans} lists
+     * the dropped ones.
+     */
+    drive?: 'base' | 'extension';
+}
+
+/** {@link ExtendedCollection.orphans}'s query. */
+export interface OrphansQuery {
+    limit?: number;
+    cursor?: string;
+}
+
+/**
+ * An extension collection and its base, merged on read in this client (no server route does
+ * it). Every read of the base goes through the import, so a refusal there — consent withdrawn,
+ * the grant revoked, the base app no longer approved — rejects with the same error a
+ * `collection(base, { from })` read gets, which {@link storageImportRefusal} types. This app's
+ * raw collection keeps serving through `collection(name)`.
+ */
+export interface ExtendedCollection<Base extends object = Record<string, unknown>, Ext extends object = Record<string, unknown>> {
+    /** The merged document, or `null` when the BASE has none (an extension alone is an orphan, never returned). Two keyed gets. */
+    get(key: string, opts?: DocumentCallOptions): Promise<ExtendedDocument<Base, Ext> | null>;
+    /** One merged page: one list of the driving collection, then one `getMany` of the other (see {@link ExtendedListQuery.drive}). */
+    list(query?: ExtendedListQuery, opts?: DocumentCallOptions): Promise<ExtendedPage<Base, Ext>>;
+    /** Write this viewer's extension of base key `key`: exactly `collection(name).put`. Nothing is written to the base. */
+    putExtension(key: string, data: Ext, opts?: WriteOptions): Promise<StorageDocument<Ext>>;
+    /** Delete it: exactly `collection(name).delete`. */
+    deleteExtension(key: string, opts?: WriteOptions): Promise<{
+        deleted: boolean;
+    }>;
+    /**
+     * One page of this viewer's extension documents whose base is gone or unreadable: hidden from
+     * every merged read, still counted in this app's quota, deletable with
+     * {@link deleteExtension}. Nothing removes them by itself (a delete in the base app never
+     * writes here). Pages through this app's collection in key order, so a page may be short or
+     * empty while `nextCursor` leads on. A refused import rejects rather than listing every
+     * document as an orphan.
+     */
+    orphans(query?: OrphansQuery, opts?: DocumentCallOptions): Promise<DocumentPage<Ext>>;
 }
 
 /**
@@ -666,6 +769,12 @@ export type StorageErrorCode = 'invalid_request' | 'index_not_declared' | 'unaut
  * serve the report API (an older release without the route, or the app's host flag off).
  */
  | 'report_unavailable'
+/**
+ * LOCAL, never sent by the server: {@link DocumentStorage.extended} on a collection `info()`
+ * lists without `extends` — a civitai.com that serves no extensions, or has switched them off.
+ * 404, so no retry policy reads it as transient: waiting does not change it.
+ */
+ | 'extensions_not_supported'
 /**
  * The app-data service (service mode, `BLOCK_INIT.appData`). `not_forwarded` (503): refused
  * before the write reached the store; the SDK resends it by itself. `outcome_unknown` (504): the
@@ -4102,6 +4211,15 @@ export interface FakeStorageOptions {
      * unset does. Default `false`.
      */
     viewerKeysUnconfigured?: boolean;
+    /**
+     * Serve EXTENSIONS (`extends` on a private collection, read merged by `storage.extended()`).
+     * Default `false`, as on civitai.com while the platform's `extensions` switch is off: a
+     * manifest declaring `extends` is then refused when the fake is created. `true` accepts it
+     * with the server's parser rules (private `docs` without `keyedBy`, covered by a `read` import
+     * of its base, at most 4) and lists each extension's base in `info()`. Sources are parsed
+     * the same way.
+     */
+    extensions?: boolean;
 }
 
 /** One request as the fake received it, and what it answered. */

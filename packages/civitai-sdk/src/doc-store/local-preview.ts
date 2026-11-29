@@ -6,6 +6,7 @@ import {
   parentOfKey,
   StorageError,
   type DocumentStorage,
+  type ExtendedCollection,
   type StorageCollection,
 } from './index.js';
 import { createModerationClient, REPORTS_PATH, type ModerationClient } from './moderation.js';
@@ -202,10 +203,19 @@ function refusingStorage(code: string, message: string): LocalPreviewStorage {
     // Pure: it reads the key and sends nothing, so it works without a store.
     parentOf: parentOfKey,
   } satisfies Record<keyof StorageCollection, (...args: never[]) => unknown>;
+  // Every method of `ExtendedCollection`, likewise.
+  const extended = {
+    get: refuse,
+    list: refuse,
+    putExtension: refuse,
+    deleteExtension: refuse,
+    orphans: refuse,
+  } satisfies Record<keyof ExtendedCollection, (...args: never[]) => unknown>;
   return {
     storage: {
       collection: <T extends object>() => collection as unknown as StorageCollection<T>,
       info: refuse,
+      extended: <Base extends object, Ext extends object>() => extended as unknown as ExtendedCollection<Base, Ext>,
     },
     moderation: { report: refuse },
   };

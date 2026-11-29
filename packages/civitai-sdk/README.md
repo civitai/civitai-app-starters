@@ -507,6 +507,60 @@ try {
   collections keep working in the tab. To exercise a fork reading its parent, use
   [the fake](#a-fake-document-store) with `sources`.
 
+### Extending another app's records: `extended()`
+
+An EXTENSION adds this app's fields to another app's records without writing that app's
+collection. It is a private collection of this app whose manifest entry declares
+`extends: { from, collection }`, covered by a `read` import of that collection. The
+document under key `k` here extends the base app's document under key `k`, read as the same
+viewer. `app.storage.extended()` reads the two together. The merge runs in this client; the
+server stores each half where it always has.
+
+```ts
+import { storageImportRefusal } from '@civitai/sdk';
+
+type Entry = { title: string };
+type Notes = { rating: number };
+const notes = app.storage.extended<Entry, Notes>('notes');
+
+const one = await notes.get('k1'); // null when the BASE has no k1
+// one.data = { ...one.extension?.data, ...one.base.data }; one.extension is null when there is none
+
+await notes.putExtension('k1', { rating: 4 }); // writes this app's `notes` only
+
+const page = await notes.list({ limit: 25 }); // the base drives: its query, sort and cursor
+const rated = await notes.list({ drive: 'extension', where: { rating: 4 } }); // this app's indexes drive
+
+try {
+  await notes.list();
+} catch (error) {
+  const refusal = storageImportRefusal(error); // consent withdrawn, base app unapproved, …
+}
+```
+
+- **Precedence:** the base wins a field both carry. The platform refuses such a collision
+  at submit, but the base app can add the field later, and its data is never masked by
+  another app's. `base` and `extension` are always the two raw documents.
+- **Paging:** a base-driven page is the base's own page; a missing extension is
+  `extension: null` and never shifts a page. An extension-driven page drops documents
+  whose base is gone or unreadable, so it can be short, or empty, while `nextCursor` still
+  leads on: follow it until it is `null`.
+- **Orphans:** an extension whose base was deleted is hidden from every merged read, still
+  counts against this app's quota, and stays until this app deletes it; a delete in the
+  base app never writes here. `notes.orphans({ limit, cursor })` lists them (pages can be
+  short), and `notes.deleteExtension(key)` removes one. A refused import rejects `orphans()`
+  too, rather than listing every document as an orphan.
+- **Refusals:** every base read goes through the import, so it gets an import's refusals,
+  which `storageImportRefusal` types. `collection('notes')` still reads this app's own
+  documents.
+- **The info gate:** the first call on a handle reads `app.storage.info()` once. It rejects
+  `collection_not_declared` (404) when `info` does not list the collection,
+  `extensions_not_supported` (404, never retried) when it lists it without `extends`
+  (a civitai.com that serves no extensions, or has switched them off), and
+  `sign_in_required` (401, `details.reason: 'extension_sign_in_required'`) for a signed-out
+  viewer, who has no extension documents. A failed `info` is asked again on the next call.
+- A filter on both sides at once is not supported: one side drives.
+
 ### In a dev-tunnel preview: local to the tab
 
 A dev-tunnel preview (`civitai app dev-tunnel`, the App Assistant's live
@@ -1234,6 +1288,11 @@ const fake = createFakeStorage({
 await fake.as({ app: 'parent-app' }).storage.collection('notes').put('n1', { text: 'from the parent' });
 const doc = await fake.storage.collection('notes', { from: 'parent-app' }).get('n1'); // the parent's document
 ```
+
+Extensions are refused when the fake is created unless you pass `extensions: true`: the
+platform's switch is off. With it, a manifest's `extends` gets the server's parser rules (a
+private collection without `keyedBy`, covered by a `read` import, at most 4), `info()` lists
+each extension's base, and `storage.extended()` merges over the same store.
 
 `fake.calls` records every request and answer. Options also cover smaller `limits`,
 `consent` (revoked scopes, or `'unavailable'`), `appStatus`, `disabled` and a custom

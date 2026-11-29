@@ -220,6 +220,19 @@ export interface StorageCollectionInfo {
    * cannot derive keys; reads are unaffected.
    */
   open?: boolean;
+  /**
+   * Present on an EXTENSION collection only: the other app's collection whose documents this
+   * private collection extends, key for key (the manifest's `extends`). What
+   * {@link DocumentStorage.extended} reads; a civitai.com that does not send it serves no
+   * extensions.
+   */
+  extends?: StorageExtends;
+}
+
+/** The base an extension collection extends: the source app's blockId and its collection there. */
+export interface StorageExtends {
+  from: string;
+  collection: string;
 }
 
 export interface StorageUsage {
@@ -299,6 +312,96 @@ export interface DocumentStorage {
    * info and usage cannot be read through an import. A `from` is refused before sending.
    */
   info(opts?: DocumentCallOptions): Promise<StorageInfo>;
+  /**
+   * An EXTENSION collection merged with its base: this app's private collection `name`, which
+   * the manifest declares with `extends: { from, collection }`, read together with that other
+   * app's collection through the import that covers it. Key `k` here extends the base's key `k`,
+   * read as the same viewer. See {@link ExtendedCollection} for each call.
+   *
+   * Nothing is sent until a call is made. The first call reads {@link info} once for this
+   * handle and refuses unless it lists `name` with `extends`:
+   *
+   * - `collection_not_declared` (404): `info` does not list `name`.
+   * - `extensions_not_supported` (404, never retried): `info` lists `name` without `extends` — a
+   *   civitai.com that does not serve extensions, or has switched them off. Read the raw
+   *   documents with `collection(name)`, which still serves them.
+   * - `sign_in_required` (401, `details.reason: 'extension_sign_in_required'`): a signed-out
+   *   viewer. An extension holds each viewer's own documents, so they have none to merge.
+   *
+   * A refused or failed `info` is not remembered: the next call asks again. A handle that passed
+   * keeps its declaration; a rollback after that is seen by a new handle.
+   */
+  extended<Base extends object = Record<string, unknown>, Ext extends object = Record<string, unknown>>(
+    name: string,
+  ): ExtendedCollection<Base, Ext>;
+}
+
+/** One merged document: the base and its extension, both raw, and their merged `data`. */
+export interface ExtendedDocument<Base extends object = Record<string, unknown>, Ext extends object = Record<string, unknown>> {
+  key: string;
+  /**
+   * `{ ...extension.data, ...base.data }`: the BASE wins a field both declare. The platform
+   * refuses such a collision at submit, but the base app can add the field later, and its data
+   * is never masked by another app's. `base.data` alone when there is no extension.
+   */
+  data: Base & Partial<Ext>;
+  base: StorageDocument<Base>;
+  /** `null`: the viewer has no extension of this base document (none yet, or deleted). */
+  extension: StorageDocument<Ext> | null;
+}
+
+export interface ExtendedPage<Base extends object = Record<string, unknown>, Ext extends object = Record<string, unknown>> {
+  items: ExtendedDocument<Base, Ext>[];
+  /** `null` exactly when the DRIVING collection has no next page. */
+  nextCursor: string | null;
+}
+
+/** {@link ExtendedCollection.list}'s query: which collection drives it, and that collection's query. */
+export interface ExtendedListQuery extends DocumentListQuery {
+  /**
+   * `base` (the default): the base collection is listed with this query (its indexes, sorts and
+   * cursor), and each page's extensions are fetched by key. Extension gaps never shift a page.
+   *
+   * `extension`: this app's collection is listed with this query (ITS indexes), and each page's
+   * bases are fetched by key. A document whose base is gone or unreadable is dropped, so a page
+   * may hold fewer than `limit` items, or none, while `nextCursor` still leads on: follow it
+   * until it is `null`, never stop at a short page. {@link ExtendedCollection.orphans} lists
+   * the dropped ones.
+   */
+  drive?: 'base' | 'extension';
+}
+
+/** {@link ExtendedCollection.orphans}'s query. */
+export interface OrphansQuery {
+  limit?: number;
+  cursor?: string;
+}
+
+/**
+ * An extension collection and its base, merged on read in this client (no server route does
+ * it). Every read of the base goes through the import, so a refusal there — consent withdrawn,
+ * the grant revoked, the base app no longer approved — rejects with the same error a
+ * `collection(base, { from })` read gets, which {@link storageImportRefusal} types. This app's
+ * raw collection keeps serving through `collection(name)`.
+ */
+export interface ExtendedCollection<Base extends object = Record<string, unknown>, Ext extends object = Record<string, unknown>> {
+  /** The merged document, or `null` when the BASE has none (an extension alone is an orphan, never returned). Two keyed gets. */
+  get(key: string, opts?: DocumentCallOptions): Promise<ExtendedDocument<Base, Ext> | null>;
+  /** One merged page: one list of the driving collection, then one `getMany` of the other (see {@link ExtendedListQuery.drive}). */
+  list(query?: ExtendedListQuery, opts?: DocumentCallOptions): Promise<ExtendedPage<Base, Ext>>;
+  /** Write this viewer's extension of base key `key`: exactly `collection(name).put`. Nothing is written to the base. */
+  putExtension(key: string, data: Ext, opts?: WriteOptions): Promise<StorageDocument<Ext>>;
+  /** Delete it: exactly `collection(name).delete`. */
+  deleteExtension(key: string, opts?: WriteOptions): Promise<{ deleted: boolean }>;
+  /**
+   * One page of this viewer's extension documents whose base is gone or unreadable: hidden from
+   * every merged read, still counted in this app's quota, deletable with
+   * {@link deleteExtension}. Nothing removes them by itself (a delete in the base app never
+   * writes here). Pages through this app's collection in key order, so a page may be short or
+   * empty while `nextCursor` leads on. A refused import rejects rather than listing every
+   * document as an orphan.
+   */
+  orphans(query?: OrphansQuery, opts?: DocumentCallOptions): Promise<DocumentPage<Ext>>;
 }
 
 /**
@@ -350,6 +453,12 @@ export type StorageErrorCode =
    * serve the report API (an older release without the route, or the app's host flag off).
    */
   | 'report_unavailable'
+  /**
+   * LOCAL, never sent by the server: {@link DocumentStorage.extended} on a collection `info()`
+   * lists without `extends` — a civitai.com that serves no extensions, or has switched them off.
+   * 404, so no retry policy reads it as transient: waiting does not change it.
+   */
+  | 'extensions_not_supported'
   /**
    * The app-data service (service mode, `BLOCK_INIT.appData`). `not_forwarded` (503): refused
    * before the write reached the store; the SDK resends it by itself. `outcome_unknown` (504): the
@@ -869,7 +978,7 @@ export function createDocumentStorage(http: Http, options: DocumentStorageOption
 
   const service = options.service ? serviceStore(options.service, options) : undefined;
 
-  return {
+  const storage: DocumentStorage = {
     collection<T extends object = Record<string, unknown>>(name: string, options?: CollectionOptions): StorageCollection<T> {
       // Resolved per call, inside each async operation, so a bad name rejects that
       // call rather than throwing from `collection()` itself.
@@ -1014,6 +1123,165 @@ export function createDocumentStorage(http: Http, options: DocumentStorageOption
         throw new CivitaiError('storage info: reply carried no `collections`, `limits` and `usage`');
       }
       return reply;
+    },
+
+    extended<Base extends object = Record<string, unknown>, Ext extends object = Record<string, unknown>>(name: string) {
+      return extendedCollection<Base, Ext>(storage, name);
+    },
+  };
+  return storage;
+}
+
+/** `details.reason` of the `sign_in_required` a signed-out viewer's merged read is refused with. */
+const EXTENSION_SIGN_IN_REQUIRED = 'extension_sign_in_required';
+/**
+ * The status of `extensions_not_supported`: 404, the status of the nearest server case
+ * (`collection_not_declared`: no extension is declared under that name). Never a 5xx or 429,
+ * which every retry policy here (`isTransient`) reads as worth waiting for.
+ */
+const EXTENSIONS_NOT_SUPPORTED_STATUS = 404;
+
+/** A refusal made here, before or instead of a call, in the store's envelope. */
+function localRefusal(
+  status: number,
+  code: StorageErrorCode,
+  message: string,
+  details: Record<string, unknown>,
+  cause?: unknown,
+): StorageError {
+  return new StorageError(
+    status,
+    code,
+    message,
+    { code, message, error: message, details },
+    details,
+    cause === undefined ? undefined : { cause },
+  );
+}
+
+/** The base `info` names for extension collection `name`, or the refusal for a collection that is not one. */
+function extendsOf(info: StorageInfo, name: string): StorageExtends {
+  const decl = Object.prototype.hasOwnProperty.call(info.collections, name) ? info.collections[name] : undefined;
+  if (!isRecord(decl)) {
+    const message = `storage ${name}.extended: this app declares no collection ${JSON.stringify(name)}`;
+    throw localRefusal(404, 'collection_not_declared', message, { collection: name });
+  }
+  const ext: unknown = decl.extends;
+  if (ext === undefined) {
+    const message =
+      `storage ${name}.extended: civitai.com does not serve ${JSON.stringify(name)} as an extension (its info names no \`extends\`) — ` +
+      `extensions are not available there, or are switched off. collection(${JSON.stringify(name)}) still reads its own documents.`;
+    throw localRefusal(EXTENSIONS_NOT_SUPPORTED_STATUS, 'extensions_not_supported', message, { collection: name });
+  }
+  if (!isRecord(ext) || typeof ext.from !== 'string' || typeof ext.collection !== 'string') {
+    throw new CivitaiError(`storage ${name}.extended: info carried a malformed \`extends\``);
+  }
+  return { from: ext.from, collection: ext.collection };
+}
+
+/** The merged document: `base.data` wins every field both carry. */
+function merged<Base extends object, Ext extends object>(
+  base: StorageDocument<Base>,
+  extension: StorageDocument<Ext> | null,
+): ExtendedDocument<Base, Ext> {
+  return {
+    key: base.key,
+    data: { ...(extension?.data ?? {}), ...base.data } as Base & Partial<Ext>,
+    base,
+    extension,
+  };
+}
+
+/** The two results of a pair of reads, the BASE's refusal first, so the error a caller gets does not depend on timing. */
+async function both<A, B>(a: Promise<A>, b: Promise<B>): Promise<[A, B]> {
+  const [x, y] = await Promise.allSettled([a, b]);
+  if (x.status === 'rejected') throw x.reason;
+  if (y.status === 'rejected') throw y.reason;
+  return [x.value, y.value];
+}
+
+/**
+ * {@link DocumentStorage.extended}: the merge on read, over `storage`'s own `collection` and
+ * `info`, so it runs the same over the site, the app-data service and the fake. The base is
+ * reached ONLY through `collection(base, { from })`, the import path, so every check the
+ * server makes for an import applies to it and nothing here re-spells one.
+ */
+function extendedCollection<Base extends object, Ext extends object>(
+  storage: DocumentStorage,
+  name: string,
+): ExtendedCollection<Base, Ext> {
+  const own = storage.collection<Ext>(name);
+  let resolved: Promise<StorageCollection<Base>> | undefined;
+  /** The base collection, once `info` has listed `name` as an extension; asked again after a failure. */
+  const baseOf = (signal: AbortSignal | undefined): Promise<StorageCollection<Base>> => {
+    if (resolved === undefined) {
+      const attempt = (async () => {
+        let info: StorageInfo;
+        try {
+          info = await storage.info({ signal });
+        } catch (error) {
+          if (error instanceof StorageError && error.code === 'sign_in_required') {
+            const message =
+              `storage ${name}.extended: a merged read needs a signed-in viewer — an extension holds each ` +
+              "viewer's own documents, so a signed-out viewer has none to merge";
+            throw localRefusal(401, 'sign_in_required', message, { reason: EXTENSION_SIGN_IN_REQUIRED, collection: name }, error);
+          }
+          throw error;
+        }
+        const ext = extendsOf(info, name);
+        return storage.collection<Base>(ext.collection, { from: ext.from });
+      })();
+      resolved = attempt;
+      attempt.catch(() => {
+        if (resolved === attempt) resolved = undefined;
+      });
+    }
+    return resolved;
+  };
+
+  return {
+    async get(key, { signal } = {}) {
+      const base = await baseOf(signal);
+      const [doc, extension] = await both(base.get(key, { signal }), own.get(key, { signal }));
+      return doc === null ? null : merged(doc, extension);
+    },
+
+    async list(query = {}, { signal } = {}) {
+      const { drive = 'base', ...rest } = query;
+      if (drive !== 'base' && drive !== 'extension') {
+        throw invalidList(`storage ${name}.list: drive must be "base" or "extension"`);
+      }
+      const base = await baseOf(signal);
+      if (drive === 'base') {
+        const page = await base.list(rest, { signal });
+        const extensions = page.items.length > 0 ? await own.getMany(page.items.map((d) => d.key), { signal }) : [];
+        return { items: page.items.map((d, i) => merged(d, extensions[i] ?? null)), nextCursor: page.nextCursor };
+      }
+      const page = await own.list(rest, { signal });
+      const bases = page.items.length > 0 ? await base.getMany(page.items.map((d) => d.key), { signal }) : [];
+      const items: ExtendedDocument<Base, Ext>[] = [];
+      page.items.forEach((extension, i) => {
+        const doc = bases[i];
+        if (doc != null) items.push(merged(doc, extension));
+      });
+      return { items, nextCursor: page.nextCursor };
+    },
+
+    async putExtension(key, data, opts = {}) {
+      await baseOf(opts.signal);
+      return own.put(key, data, opts);
+    },
+
+    async deleteExtension(key, opts = {}) {
+      await baseOf(opts.signal);
+      return own.delete(key, opts);
+    },
+
+    async orphans(query = {}, { signal } = {}) {
+      const base = await baseOf(signal);
+      const page = await own.list({ limit: query.limit, cursor: query.cursor }, { signal });
+      const bases = page.items.length > 0 ? await base.getMany(page.items.map((d) => d.key), { signal }) : [];
+      return { items: page.items.filter((_, i) => bases[i] === null), nextCursor: page.nextCursor };
     },
   };
 }

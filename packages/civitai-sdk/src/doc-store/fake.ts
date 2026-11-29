@@ -63,6 +63,12 @@ import {
  * two. `viewerKeyedClosed` closes a collection's write switch, `viewerKeysUnconfigured` answers
  * every `@me` call 503, as a host without its derivation secret does.
  *
+ * EXTENSIONS (`extends`, read merged by `storage.extended()`) are served with `extensions: true`
+ * only; off, as on civitai.com while the platform switch is off, a manifest declaring one is
+ * refused at construction. On, `info()` names each extension's base, and the base is a source in
+ * `sources`, reached through the import that covers it. The merge itself is the client's, so a
+ * test of it runs the shipped code.
+ *
  * THE REPORT API (`POST blocks/moderation/reports`, civitai/civitai#10215) is served with
  * `reports: true`; off, as on civitai.com by default, it answers as an unknown route, which the
  * client reports as `report_unavailable`. A report is one per (document, viewer), idempotent,
@@ -322,6 +328,15 @@ export interface FakeStorageOptions {
    * unset does. Default `false`.
    */
   viewerKeysUnconfigured?: boolean;
+  /**
+   * Serve EXTENSIONS (`extends` on a private collection, read merged by `storage.extended()`).
+   * Default `false`, as on civitai.com while the platform's `extensions` switch is off: a
+   * manifest declaring `extends` is then refused when the fake is created. `true` accepts it
+   * with the server's parser rules (private `docs` without `keyedBy`, covered by a `read` import
+   * of its base, at most 4) and lists each extension's base in `info()`. Sources are parsed
+   * the same way.
+   */
+  extensions?: boolean;
 }
 
 /** One request as the fake received it, and what it answered. */
@@ -369,6 +384,8 @@ interface Decl {
   exportable: boolean;
   /** A viewer-keyed collection's key derivation; absent for ordinary keys. */
   keyedBy?: (typeof KEYED_BY)[number];
+  /** An EXTENSION collection's base (`extends`); absent for every other collection. */
+  extends?: { from: string; collection: string };
 }
 
 /** One of the manifest's `storage.imports`. */
@@ -402,7 +419,7 @@ const PHASED: { test: (raw: Record<string, unknown>) => boolean; what: string }[
  * it cannot serve: a declaration it cannot read, and a feature the platform has not
  * shipped (so a test never passes against storage that would not exist).
  */
-function parseManifest(manifest: unknown): Map<string, Decl> {
+function parseManifest(manifest: unknown, extensions = false): Map<string, Decl> {
   const out = new Map<string, Decl>();
   if (!isObject(manifest) || manifest.storage === undefined) return out;
   const storage = manifest.storage;
@@ -488,6 +505,32 @@ function parseManifest(manifest: unknown): Map<string, Decl> {
         decl.keyedBy = raw.keyedBy as (typeof KEYED_BY)[number];
       }
     }
+    // EXTENSIONS: the server's parser rules (`parseCollection` in block-storage.constants.ts);
+    // the covering import and the limit are checked across the manifest, in `parseExtensions`.
+    if (raw.extends !== undefined) {
+      const ext = raw.extends;
+      if (!extensions) {
+        errors.push(
+          `${at}.extends is not available yet in App Storage (extensions of another app's collection); ` +
+            'pass `extensions: true` to createFakeStorage to model a platform that serves them',
+        );
+      } else if (
+        !isObject(ext) ||
+        Object.keys(ext).some((k) => k !== 'from' && k !== 'collection') ||
+        typeof ext.from !== 'string' ||
+        !BLOCK_ID.test(ext.from) ||
+        typeof ext.collection !== 'string' ||
+        !COLLECTION_NAME.test(ext.collection)
+      ) {
+        errors.push(`${at}.extends must be { from: a blockId, collection: a collection name }`);
+      } else if (shared || raw.keyedBy !== undefined) {
+        errors.push(
+          `${at}.extends applies only to a private collection of kind "docs" without keyedBy — an extension holds the viewer's own documents under the base collection's keys`,
+        );
+      } else {
+        decl.extends = { from: ext.from, collection: ext.collection };
+      }
+    }
     if (parsedSchema && errors.length === before) patterns += countSchemaPatterns(parsedSchema);
     out.set(name, decl);
   }
@@ -540,6 +583,35 @@ function parseImports(manifest: unknown, blockId: string): Map<string, Imp> {
   }
   if (errors.length > 0) throw new Error(`createFakeStorage: cannot serve this storage declaration:\n- ${errors.join('\n- ')}`);
   return out;
+}
+
+/** Most collections of one app that may declare `extends` (the server's `APP_STORAGE_MAX_EXTENDS`). */
+const MAX_EXTENDS = 4;
+
+/**
+ * The cross-manifest `extends` rules the server's parser applies: at most {@link MAX_EXTENDS},
+ * and each covered by an import of its base with access `read` (an extension never writes it).
+ */
+function checkExtensions(collections: Map<string, Decl>, imports: Map<string, Imp>): void {
+  const errors: string[] = [];
+  const extending = [...collections].filter(([, d]) => d.extends !== undefined);
+  if (extending.length > MAX_EXTENDS) {
+    errors.push(`storage.collections: at most ${MAX_EXTENDS} collections may declare extends, ${extending.length} do`);
+  }
+  for (const [name, d] of extending) {
+    const ext = d.extends!;
+    const covering = imports.get(ext.from);
+    if (!covering || !covering.collections.has(ext.collection)) {
+      errors.push(
+        `storage.collections.${name}.extends names "${ext.from}" collection "${ext.collection}", which no entry of storage.imports covers — import it with access "read"`,
+      );
+    } else if (covering.access !== 'read') {
+      errors.push(
+        `storage.collections.${name}.extends names "${ext.from}", which storage.imports declares with access "${covering.access}" — an extension never writes its base, so import it with access "read"`,
+      );
+    }
+  }
+  if (errors.length > 0) throw new Error(`createFakeStorage: cannot serve this storage declaration:\n- ${errors.join('\n- ')}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -696,10 +768,14 @@ function opaqueDigest(text: string): string {
 
 export function createFakeStorage(options: FakeStorageOptions): FakeStorage {
   const ownId = options.blockId ?? DEFAULT_BLOCK_ID;
+  const extensions = options.extensions === true;
+  const ownCollections = parseManifest(options.manifest, extensions);
+  const ownImports = parseImports(options.manifest, ownId);
+  checkExtensions(ownCollections, ownImports);
   const thisApp: AppState = {
     id: ownId,
-    collections: parseManifest(options.manifest),
-    imports: parseImports(options.manifest, ownId),
+    collections: ownCollections,
+    imports: ownImports,
     scopes: options.manifest.scopes ?? [],
     status: options.appStatus ?? 'approved',
     ...(options.consent === undefined ? {} : { consent: options.consent }),
@@ -710,7 +786,7 @@ export function createFakeStorage(options: FakeStorageOptions): FakeStorage {
     if (apps.has(id)) throw new Error(`createFakeStorage: sources.${id} is this app's own blockId`);
     apps.set(id, {
       id,
-      collections: parseManifest(source.manifest),
+      collections: parseManifest(source.manifest, extensions),
       imports: new Map(),
       scopes: source.manifest.scopes ?? [],
       status: source.status ?? 'approved',
@@ -1508,6 +1584,8 @@ export function createFakeStorage(options: FakeStorageOptions): FakeStorage {
                 ...(d.keyedBy
                   ? { keyedBy: d.keyedBy, open: !options.viewerKeysUnconfigured && viewerKeyedOpen(ctx, name) }
                   : {}),
+                // An extension names its base, as the server's `presentDeclaration` does.
+                ...(d.extends ? { extends: { from: d.extends.from, collection: d.extends.collection } } : {}),
               },
             ]),
           ),
