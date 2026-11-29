@@ -61,6 +61,8 @@ describe('civitai-chat sharing a panel when the clipboard refuses', () => {
     expect(field).not.toBeNull();
     expect(field!.readOnly).toBe(true);
     expect(field!.value.startsWith(`${BASE}#panel=`)).toBe(true);
+    // A live region, so a screen reader hears it: the Share button that was pressed does not change.
+    expect(root.querySelector('.cvt-share-link')?.getAttribute('role')).toBe('status');
     expect(root.querySelector('.cvt-share-link-text')?.textContent).toBe('Copy this link to share the panel:');
     const buttons = [...root.querySelectorAll<HTMLElement>('.cvt-share-link civitai-button')].map((b) => b.textContent?.trim());
     expect(buttons).toEqual(['Copy', 'Dismiss']);
@@ -95,6 +97,22 @@ describe('civitai-chat sharing a panel when the clipboard refuses', () => {
     const field = root.querySelector<HTMLInputElement>('.cvt-share-link-field')!;
     expect(root.activeElement).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+  });
+
+  it('goes away when a later Share reaches the clipboard', async () => {
+    let refuse = true;
+    clipboard(async () => {
+      if (refuse) throw new DOMException('Write permission denied.', 'NotAllowedError');
+    });
+    const { chat, root } = await startedChat();
+    await chat.sharePanel(panel);
+    await chat.updateComplete;
+    expect(root.querySelector('.cvt-share-link')).not.toBeNull();
+
+    refuse = false;
+    expect(await chat.sharePanel(panel)).toBe(true);
+    await chat.updateComplete;
+    expect(root.querySelector('.cvt-share-link')).toBeNull();
   });
 
   it('goes away on Dismiss', async () => {

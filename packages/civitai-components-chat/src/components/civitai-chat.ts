@@ -1334,7 +1334,7 @@ export class CivitaiChat extends LitElement {
   }
 
   #shareLinkBar(shown: ShareLink): TemplateResult {
-    return html`<civitai-alert color="info" class="cvt-share-link" role="group" aria-label="Share link">
+    return html`<civitai-alert color="info" class="cvt-share-link" role="status" aria-label="Share link">
       <span class="cvt-share-link-text">${shown.byHand ? 'Copying is blocked here. The link is selected: press Ctrl+C (⌘C on a Mac) to copy it.' : 'Copy this link to share the panel:'}</span>
       <input
         class="cvt-share-link-field"
