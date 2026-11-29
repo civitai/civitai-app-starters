@@ -369,6 +369,65 @@ describe('extended(): the info gate, signed-out viewers, rollback (design §8.3)
   });
 });
 
+describe('extended(): concurrency and error order', () => {
+  it("concurrent first calls share one info read, and one caller's abort fails only that caller", async () => {
+    const fake = pair();
+    await baseOf(fake).put('k-papa', { title: 'Row papa' });
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let infos = 0;
+    const slowInfo = (async (method: string, path: string, opts: RequestOptions = {}) => {
+      if (path === 'blocks/storage') {
+        infos += 1;
+        await held;
+      }
+      return fake.http(method, path, opts);
+    }) as Http;
+    const merged = createDocumentStorage(slowInfo).extended<Base, Ext>('notes');
+    const leaving = new AbortController();
+
+    const a = merged.get('k-papa', { signal: leaving.signal }).then(
+      () => 'resolved',
+      (e: unknown) => (e as Error).name,
+    );
+    const b = merged.get('k-papa');
+    leaving.abort();
+    release();
+
+    expect(await a).toBe('AbortError');
+    expect((await b)?.data).toEqual({ title: 'Row papa' });
+    expect(infos).toBe(1);
+  });
+
+  it("the BASE's refusal wins when both reads fail, even when this app's read fails first", async () => {
+    const info = {
+      collections: { notes: { kind: 'docs', visibility: 'private', indexes: {}, showAuthor: false, extends: { from: BASE_APP, collection: 'entries' } } },
+      limits: {},
+      usage: {},
+    };
+    const http = (async (_method: string, path: string, opts: RequestOptions = {}) => {
+      if (path === 'blocks/storage') return info;
+      if (opts.query?.from === BASE_APP) {
+        await new Promise((r) => setTimeout(r, 20));
+        throw new ApiError(403, 'no grant', {
+          code: 'consent_required',
+          message: 'no grant',
+          error: 'no grant',
+          details: { scope: 'apps:storage:import', from: BASE_APP },
+        });
+      }
+      throw new ApiError(500, 'own read failed', { code: 'internal_error', message: 'own read failed', error: 'own read failed' });
+    }) as Http;
+
+    const error = await refusal(createDocumentStorage(http).extended<Base, Ext>('notes').get('k-quebec'));
+
+    expect([error.code, storageImportRefusal(error)]).toEqual([
+      'consent_required',
+      { kind: 'import_consent', scope: 'apps:storage:import', from: BASE_APP },
+    ]);
+  });
+});
+
 describe('extended(): routing', () => {
   it('service mode: the extension goes to the app-data service, the base to the site through the import', async () => {
     const sent: string[] = [];
@@ -409,12 +468,21 @@ describe('extended(): routing', () => {
 });
 
 describe('createFakeStorage: extensions', () => {
-  it('refuses a manifest declaring extends unless extensions: true, as the platform switch is off', () => {
-    expect(() =>
-      createFakeStorage({ manifest: EXT_MANIFEST, blockId: EXT_APP, sources: { [BASE_APP]: { manifest: BASE_MANIFEST } } }),
-    ).toThrow(
-      "createFakeStorage: cannot serve this storage declaration:\n- storage.collections.notes.extends is not available yet in App Storage (extensions of another app's collection); pass `extensions: true` to createFakeStorage to model a platform that serves them",
-    );
+  it('switch OFF (the default, and the rollback): the collection serves as plain private storage, info names no base, extended() refuses', async () => {
+    const fake = createFakeStorage({
+      manifest: EXT_MANIFEST,
+      blockId: EXT_APP,
+      viewer: { username: 'alice' },
+      sources: { [BASE_APP]: { manifest: BASE_MANIFEST } },
+    });
+    const notes = fake.storage.collection<Ext>('notes');
+
+    expect((await notes.put('k-oscar', { stars: 61 })).data).toEqual({ stars: 61 });
+    expect((await notes.get('k-oscar'))?.data).toEqual({ stars: 61 });
+    const info = await fake.storage.info();
+    expect(info.collections.notes).toEqual({ kind: 'docs', visibility: 'private', indexes: { stars: 'number' }, showAuthor: false });
+    const error = await refusal(fake.storage.extended<Base, Ext>('notes').get('k-oscar'));
+    expect([error.status, error.code, error.details]).toEqual([404, 'extensions_not_supported', { collection: 'notes' }]);
   });
 
   it.each([

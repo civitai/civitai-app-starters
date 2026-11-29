@@ -545,11 +545,14 @@ try {
   `extension: null` and never shifts a page. An extension-driven page drops documents
   whose base is gone or unreadable, so it can be short, or empty, while `nextCursor` still
   leads on: follow it until it is `null`.
-- **Orphans:** an extension whose base was deleted is hidden from every merged read, still
-  counts against this app's quota, and stays until this app deletes it; a delete in the
-  base app never writes here. `notes.orphans({ limit, cursor })` lists them (pages can be
-  short), and `notes.deleteExtension(key)` removes one. A refused import rejects `orphans()`
-  too, rather than listing every document as an orphan.
+- **Orphans:** an extension whose base is gone or unreadable is hidden from every merged
+  read, still counts against this app's quota, and stays until this app deletes it; a delete
+  in the base app never writes here. `notes.orphans({ limit, cursor })` lists them (pages can
+  be short), and `notes.deleteExtension(key)` removes one. "Unreadable" includes a base
+  document a moderator has hidden: it reads as missing, exactly as a deleted one does, and
+  may come back. So never bulk-delete what `orphans()` lists; delete one only on the
+  viewer's own action. A refused import rejects `orphans()`, rather than listing every
+  document as an orphan.
 - **Refusals:** every base read goes through the import, so it gets an import's refusals,
   which `storageImportRefusal` types. `collection('notes')` still reads this app's own
   documents.
@@ -1289,10 +1292,18 @@ await fake.as({ app: 'parent-app' }).storage.collection('notes').put('n1', { tex
 const doc = await fake.storage.collection('notes', { from: 'parent-app' }).get('n1'); // the parent's document
 ```
 
-Extensions are refused when the fake is created unless you pass `extensions: true`: the
-platform's switch is off. With it, a manifest's `extends` gets the server's parser rules (a
-private collection without `keyedBy`, covered by a `read` import, at most 4), `info()` lists
-each extension's base, and `storage.extended()` merges over the same store.
+`extensions` is the platform's switch. A manifest's `extends` always gets the server's parser
+rules (a private collection without `keyedBy`, covered by a `read` import, at most 4).
+- Off (the default): as on civitai.com today, and after a rollback. The collection serves as
+  plain private storage, `info()` names no base, and `storage.extended()` refuses
+  `extensions_not_supported`.
+- `extensions: true`: `info()` lists each extension's base, and `storage.extended()` merges
+  over the same store.
+
+The fake does not run the submit-time checks against other apps' approved manifests (base
+approved, `exportable`, property collisions, chains, immutability). A dev-tunnel preview
+runs with extensions on; its base reads are refused `import_dev_token`, as every import there
+is.
 
 `fake.calls` records every request and answer. Options also cover smaller `limits`,
 `consent` (revoked scopes, or `'unavailable'`), `appStatus`, `disabled` and a custom

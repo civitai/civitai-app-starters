@@ -686,7 +686,7 @@ export interface ExtendedDocument<Base extends object = Record<string, unknown>,
      * refuses such a collision at submit, but the base app can add the field later, and its data
      * is never masked by another app's. `base.data` alone when there is no extension.
      */
-    data: Base & Partial<Ext>;
+    data: Base & Partial<Omit<Ext, keyof Base>>;
     base: StorageDocument<Base>;
     /** `null`: the viewer has no extension of this base document (none yet, or deleted). */
     extension: StorageDocument<Ext> | null;
@@ -741,8 +741,9 @@ export interface ExtendedCollection<Base extends object = Record<string, unknown
      * One page of this viewer's extension documents whose base is gone or unreadable: hidden from
      * every merged read, still counted in this app's quota, deletable with
      * {@link deleteExtension}. Nothing removes them by itself (a delete in the base app never
-     * writes here). Pages through this app's collection in key order, so a page may be short or
-     * empty while `nextCursor` leads on. A refused import rejects rather than listing every
+     * writes here). A base a moderator hid reads as gone too, and can come back, so never
+     * bulk-delete what this lists. Pages through this app's collection in key order, so a page
+     * may be short or empty while `nextCursor` leads on. A refused import rejects rather than listing every
      * document as an orphan.
      */
     orphans(query?: OrphansQuery, opts?: DocumentCallOptions): Promise<DocumentPage<Ext>>;
@@ -4212,12 +4213,13 @@ export interface FakeStorageOptions {
      */
     viewerKeysUnconfigured?: boolean;
     /**
-     * Serve EXTENSIONS (`extends` on a private collection, read merged by `storage.extended()`).
-     * Default `false`, as on civitai.com while the platform's `extensions` switch is off: a
-     * manifest declaring `extends` is then refused when the fake is created. `true` accepts it
-     * with the server's parser rules (private `docs` without `keyedBy`, covered by a `read` import
-     * of its base, at most 4) and lists each extension's base in `info()`. Sources are parsed
-     * the same way.
+     * The platform's `extensions` switch: whether `info()` names an extension collection's base
+     * (`extends`), which `storage.extended()` needs. Default `false`, as on civitai.com while the
+     * switch is off, and the state a rollback returns to: a collection declaring `extends` is
+     * served as the plain private collection it is, `info()` omits `extends`, and `extended()`
+     * refuses `extensions_not_supported`. `true` lists each base, so `extended()` merges. Either
+     * way a declaration is checked with the server's parser rules (private `docs` without
+     * `keyedBy`, covered by a `read` import of its base, at most 4); sources are parsed the same.
      */
     extensions?: boolean;
 }

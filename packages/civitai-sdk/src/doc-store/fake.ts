@@ -63,11 +63,17 @@ import {
  * two. `viewerKeyedClosed` closes a collection's write switch, `viewerKeysUnconfigured` answers
  * every `@me` call 503, as a host without its derivation secret does.
  *
- * EXTENSIONS (`extends`, read merged by `storage.extended()`) are served with `extensions: true`
- * only; off, as on civitai.com while the platform switch is off, a manifest declaring one is
- * refused at construction. On, `info()` names each extension's base, and the base is a source in
+ * EXTENSIONS (`extends`, read merged by `storage.extended()`): a manifest may always declare
+ * one, with the server's parser rules. `extensions` is the platform's compile-time switch. Off
+ * (the default, as on civitai.com today, and the ROLLBACK state), the collection is served as
+ * the plain private collection it is, and `info()` names no base, so `extended()` refuses
+ * `extensions_not_supported`. On, `info()` names each extension's base, which is a source in
  * `sources`, reached through the import that covers it. The merge itself is the client's, so a
- * test of it runs the shipped code.
+ * test of it runs the shipped code. A PARTIAL mirror of the server's checks: the parser's
+ * (shape, private without `keyedBy`, a covering `read` import, at most 4), none of the
+ * submit-time checks against stored manifests (`storage-extends.ts`: cohort, base approved,
+ * `exportable`, property collision, chain, immutability), so an extension of an extension,
+ * for one, is accepted here.
  *
  * THE REPORT API (`POST blocks/moderation/reports`, civitai/civitai#10215) is served with
  * `reports: true`; off, as on civitai.com by default, it answers as an unknown route, which the
@@ -329,12 +335,13 @@ export interface FakeStorageOptions {
    */
   viewerKeysUnconfigured?: boolean;
   /**
-   * Serve EXTENSIONS (`extends` on a private collection, read merged by `storage.extended()`).
-   * Default `false`, as on civitai.com while the platform's `extensions` switch is off: a
-   * manifest declaring `extends` is then refused when the fake is created. `true` accepts it
-   * with the server's parser rules (private `docs` without `keyedBy`, covered by a `read` import
-   * of its base, at most 4) and lists each extension's base in `info()`. Sources are parsed
-   * the same way.
+   * The platform's `extensions` switch: whether `info()` names an extension collection's base
+   * (`extends`), which `storage.extended()` needs. Default `false`, as on civitai.com while the
+   * switch is off, and the state a rollback returns to: a collection declaring `extends` is
+   * served as the plain private collection it is, `info()` omits `extends`, and `extended()`
+   * refuses `extensions_not_supported`. `true` lists each base, so `extended()` merges. Either
+   * way a declaration is checked with the server's parser rules (private `docs` without
+   * `keyedBy`, covered by a `read` import of its base, at most 4); sources are parsed the same.
    */
   extensions?: boolean;
 }
@@ -419,7 +426,7 @@ const PHASED: { test: (raw: Record<string, unknown>) => boolean; what: string }[
  * it cannot serve: a declaration it cannot read, and a feature the platform has not
  * shipped (so a test never passes against storage that would not exist).
  */
-function parseManifest(manifest: unknown, extensions = false): Map<string, Decl> {
+function parseManifest(manifest: unknown): Map<string, Decl> {
   const out = new Map<string, Decl>();
   if (!isObject(manifest) || manifest.storage === undefined) return out;
   const storage = manifest.storage;
@@ -506,15 +513,10 @@ function parseManifest(manifest: unknown, extensions = false): Map<string, Decl>
       }
     }
     // EXTENSIONS: the server's parser rules (`parseCollection` in block-storage.constants.ts);
-    // the covering import and the limit are checked across the manifest, in `parseExtensions`.
+    // the covering import and the limit are checked across the manifest, in `checkExtensions`.
     if (raw.extends !== undefined) {
       const ext = raw.extends;
-      if (!extensions) {
-        errors.push(
-          `${at}.extends is not available yet in App Storage (extensions of another app's collection); ` +
-            'pass `extensions: true` to createFakeStorage to model a platform that serves them',
-        );
-      } else if (
+      if (
         !isObject(ext) ||
         Object.keys(ext).some((k) => k !== 'from' && k !== 'collection') ||
         typeof ext.from !== 'string' ||
@@ -769,7 +771,7 @@ function opaqueDigest(text: string): string {
 export function createFakeStorage(options: FakeStorageOptions): FakeStorage {
   const ownId = options.blockId ?? DEFAULT_BLOCK_ID;
   const extensions = options.extensions === true;
-  const ownCollections = parseManifest(options.manifest, extensions);
+  const ownCollections = parseManifest(options.manifest);
   const ownImports = parseImports(options.manifest, ownId);
   checkExtensions(ownCollections, ownImports);
   const thisApp: AppState = {
@@ -786,7 +788,7 @@ export function createFakeStorage(options: FakeStorageOptions): FakeStorage {
     if (apps.has(id)) throw new Error(`createFakeStorage: sources.${id} is this app's own blockId`);
     apps.set(id, {
       id,
-      collections: parseManifest(source.manifest, extensions),
+      collections: parseManifest(source.manifest),
       imports: new Map(),
       scopes: source.manifest.scopes ?? [],
       status: source.status ?? 'approved',
@@ -1584,8 +1586,9 @@ export function createFakeStorage(options: FakeStorageOptions): FakeStorage {
                 ...(d.keyedBy
                   ? { keyedBy: d.keyedBy, open: !options.viewerKeysUnconfigured && viewerKeyedOpen(ctx, name) }
                   : {}),
-                // An extension names its base, as the server's `presentDeclaration` does.
-                ...(d.extends ? { extends: { from: d.extends.from, collection: d.extends.collection } } : {}),
+                // An extension names its base only while the switch is on, as the server's
+                // `presentDeclaration` does; off, it reads as the plain private collection it is.
+                ...(extensions && d.extends ? { extends: { from: d.extends.from, collection: d.extends.collection } } : {}),
               },
             ]),
           ),

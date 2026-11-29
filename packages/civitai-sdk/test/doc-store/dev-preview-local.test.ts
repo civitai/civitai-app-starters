@@ -149,6 +149,29 @@ describe('dev-tunnel preview: the document store is local', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('a manifest declaring `extends` still serves every collection locally; extended() gets the import refusal a preview gets', async () => {
+    injectManifest({
+      scopes: ['apps:storage', 'apps:storage:import', 'user:read:self'],
+      storage: {
+        imports: [{ from: 'ledger-app', collections: ['entries'], access: 'read' }],
+        collections: {
+          notes: { visibility: 'private', extends: { from: 'ledger-app', collection: 'entries' } },
+          drafts: { visibility: 'private' },
+        },
+      },
+    });
+    const { fetch, calls } = fakeFetch([]);
+    const app = await initialize({ transport: block({ storageMode: 'local-preview' }), fetch });
+
+    const draft = await settle(app.storage.collection<{ text: string }>('drafts').put('d1', { text: 'draft-5b2e' }));
+    const note = await settle(app.storage.collection<{ stars: number }>('notes').put('k1', { stars: 7 }));
+    const merged = await settle(app.storage.extended('notes').get('k1'));
+
+    expect(calls).toEqual([]);
+    expect(draft).toMatchObject({ value: { key: 'd1', data: { text: 'draft-5b2e' } } });
+    expect(note).toMatchObject({ value: { key: 'k1', data: { stars: 7 } } });
+    expect(merged).toMatchObject({ error: { code: 'not_eligible', details: { reason: 'import_dev_token' } } });
+  });
 });
 
 describe('dev-tunnel preview: what the local store does NOT check', () => {

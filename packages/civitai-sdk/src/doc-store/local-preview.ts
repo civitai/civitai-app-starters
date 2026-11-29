@@ -133,6 +133,10 @@ export async function createLocalPreviewStorage(
       // always open, and the fake's defaults (open, keys derivable) already say so. The report
       // API is served, so the app's report path runs in the tab; on civitai.com it is per-app.
       reports: true,
+      // Extensions ON, so an author previews the merge path: `extended()` passes its info gate,
+      // and its base read is then refused `import_dev_token` like every import in a preview. A
+      // collection declaring `extends` is served as plain private storage whatever this says.
+      extensions: true,
     });
     const http: Http = (method, path, opts) => {
       // An import travels in the query on a storage route, and in the BODY of a report.

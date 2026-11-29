@@ -344,7 +344,7 @@ export interface ExtendedDocument<Base extends object = Record<string, unknown>,
    * refuses such a collision at submit, but the base app can add the field later, and its data
    * is never masked by another app's. `base.data` alone when there is no extension.
    */
-  data: Base & Partial<Ext>;
+  data: Base & Partial<Omit<Ext, keyof Base>>;
   base: StorageDocument<Base>;
   /** `null`: the viewer has no extension of this base document (none yet, or deleted). */
   extension: StorageDocument<Ext> | null;
@@ -397,8 +397,9 @@ export interface ExtendedCollection<Base extends object = Record<string, unknown
    * One page of this viewer's extension documents whose base is gone or unreadable: hidden from
    * every merged read, still counted in this app's quota, deletable with
    * {@link deleteExtension}. Nothing removes them by itself (a delete in the base app never
-   * writes here). Pages through this app's collection in key order, so a page may be short or
-   * empty while `nextCursor` leads on. A refused import rejects rather than listing every
+   * writes here). A base a moderator hid reads as gone too, and can come back, so never
+   * bulk-delete what this lists. Pages through this app's collection in key order, so a page
+   * may be short or empty while `nextCursor` leads on. A refused import rejects rather than listing every
    * document as an orphan.
    */
   orphans(query?: OrphansQuery, opts?: DocumentCallOptions): Promise<DocumentPage<Ext>>;
@@ -1186,10 +1187,30 @@ function merged<Base extends object, Ext extends object>(
 ): ExtendedDocument<Base, Ext> {
   return {
     key: base.key,
-    data: { ...(extension?.data ?? {}), ...base.data } as Base & Partial<Ext>,
+    data: { ...(extension?.data ?? {}), ...base.data } as Base & Partial<Omit<Ext, keyof Base>>,
     base,
     extension,
   };
+}
+
+/** `promise`, or `signal`'s reason as soon as it aborts; the promise itself runs on. */
+function abortable<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 /** The two results of a pair of reads, the BASE's refusal first, so the error a caller gets does not depend on timing. */
@@ -1212,13 +1233,17 @@ function extendedCollection<Base extends object, Ext extends object>(
 ): ExtendedCollection<Base, Ext> {
   const own = storage.collection<Ext>(name);
   let resolved: Promise<StorageCollection<Base>> | undefined;
-  /** The base collection, once `info` has listed `name` as an extension; asked again after a failure. */
+  /**
+   * The base collection, once `info` has listed `name` as an extension; asked again after a
+   * failure. The one `info` read is SHARED by every concurrent first call, so it carries no
+   * caller's signal (one caller leaving must not fail the others): each caller races its own.
+   */
   const baseOf = (signal: AbortSignal | undefined): Promise<StorageCollection<Base>> => {
     if (resolved === undefined) {
       const attempt = (async () => {
         let info: StorageInfo;
         try {
-          info = await storage.info({ signal });
+          info = await storage.info();
         } catch (error) {
           if (error instanceof StorageError && error.code === 'sign_in_required') {
             const message =
@@ -1236,7 +1261,7 @@ function extendedCollection<Base extends object, Ext extends object>(
         if (resolved === attempt) resolved = undefined;
       });
     }
-    return resolved;
+    return abortable(resolved, signal);
   };
 
   return {
