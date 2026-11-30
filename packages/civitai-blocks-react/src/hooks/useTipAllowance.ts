@@ -68,7 +68,8 @@ export interface UseTipAllowance {
  *
  * Lets a block show a genuinely-tracked remaining allowance and disable the tip
  * button at the true ceiling — instead of a dead client-side full-cap guess
- * (`localStorage` is inert in the opaque-origin sandbox). Fetches once on mount
+ * (`localStorage` never sees tips sent outside this browser, and is inert in an
+ * opaque-origin frame). Fetches once on mount
  * and exposes `refetch` (call it after a successful `useTip().tip(...)`).
  *
  * Only the LATEST request may write state: a reply superseded by a newer

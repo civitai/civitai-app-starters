@@ -1,7 +1,8 @@
-// 🔴 KEEP THIS FIRST. A block is framed at an opaque origin, where merely
-// READING `localStorage`/`sessionStorage` throws — and a dependency that touches
-// storage while its module evaluates would take the block down before any of
-// your code runs. This side-effect import installs an in-memory stand-in only
+// 🔴 KEEP THIS FIRST. A published block runs at its own origin, but moderator
+// review (and an unverified block declaring an `apps:storage:shared:*` scope) frames it at
+// an opaque origin, where merely READING `localStorage`/`sessionStorage`
+// throws — and a dependency that touches storage while its module evaluates
+// would take the block down before any of your code runs. This side-effect import installs an in-memory stand-in only
 // where storage is present but unusable, and is inert everywhere else. See
 // "Web storage in a block" in the @civitai/sdk README.
 import '@civitai/sdk/safe-storage';

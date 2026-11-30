@@ -133,8 +133,8 @@ export interface Host {
    *
    * 🔴 Outputs are named by INDEX into the workflow, never by url. The host
    * re-derives that this viewer and this app own `workflowId`, then resolves
-   * the urls itself — which is the whole guarantee, because a frame at an
-   * opaque origin naming its own blob to publish would be a different feature.
+   * the urls itself — which is the whole guarantee, because a frame naming its
+   * own blob to publish would be a different feature.
    *
    * The host shows the viewer a confirmation first and answers only when they
    * act, so this waits on a person. Nothing here bounds that wait; pass a

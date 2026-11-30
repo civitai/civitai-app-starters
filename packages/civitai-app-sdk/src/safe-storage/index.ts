@@ -7,11 +7,12 @@
  * `tests/guards/safe-storage-copy-parity.test.mjs`, so a fix here goes red
  * until it is applied there too.
  *
- * Civitai Apps run in an iframe sandboxed as `allow-scripts allow-forms`,
- * deliberately WITHOUT `allow-same-origin`. The document therefore has an
- * **opaque origin**, and there is no origin to key web storage against, so the
- * platform does not merely return an empty store — merely *reading* the
- * property throws:
+ * A published Civitai App runs at its own origin, where web storage works.
+ * Some frames (moderator review; an unverified block that declares an
+ * `apps:storage:shared:*` scope) are still sandboxed WITHOUT
+ * `allow-same-origin`. Such a document has an **opaque origin**, and there is
+ * no origin to key web storage against, so the platform does not merely return
+ * an empty store — merely *reading* the property throws:
  *
  *   SecurityError: Failed to read the 'localStorage' property from 'Window':
  *   The document is sandboxed and lacks the 'allow-same-origin' flag.

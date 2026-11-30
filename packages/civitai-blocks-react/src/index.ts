@@ -6,7 +6,8 @@
  * platform side can integration-test against a real iframe receiver.
  */
 
-// FIRST import, on purpose. A block iframe has no `allow-same-origin`, so its
+// FIRST import, on purpose. Some block iframes (moderator review; an unverified block that
+// declares an `apps:storage:shared:*` scope) have no `allow-same-origin`, so the
 // document runs at an opaque origin where reading `localStorage` /
 // `sessionStorage` THROWS — a failure mode that most often arrives via a
 // third-party dependency, not the app's own code. Importing this installs an

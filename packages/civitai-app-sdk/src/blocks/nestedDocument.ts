@@ -8,12 +8,12 @@
  * bundled content by URL. Neither is a bug, and neither has a manifest-side
  * workaround:
  *
- *   1. A block's own frame is sandboxed with the manifest's `iframe.sandbox`
- *      tokens intersected by a trust-tier allowlist. An unverified block keeps
- *      `allow-scripts allow-forms` and nothing else — `allow-same-origin` is
- *      refused at `civitai app validate` time ("forbidden outside the internal
- *      trust tier") and re-stripped host-side even if it reached the manifest.
- *      So the block document's origin is OPAQUE: `window.origin === "null"`.
+ *   1. A block cannot declare `allow-same-origin` (refused at `civitai app
+ *      validate` time, "forbidden outside the internal trust tier", and
+ *      re-stripped host-side); the HOST decides it. A published block is now
+ *      framed at its own origin, `https://<blockId>.civit.ai`; a moderator-
+ *      review frame, and an unverified block that declares an
+ *      `apps:storage:shared:*` scope, stay OPAQUE: `window.origin === "null"`.
  *
  *   2. Every path served from `https://<blockId>.civit.ai/` — `.html`, `.js`,
  *      `.wasm`, archive files, all of it — carries
@@ -27,7 +27,10 @@
  * then URL-parses it, and the string `"null"` fails that parse, returning
  * Blocked before any source matching happens. So widening the allowlist cannot
  * fix this, and `X-Frame-Options: SAMEORIGIN` blocks it a second time on its
- * own.
+ * own. At a REAL origin the result is the same by derivation, NOT by the
+ * measurement below (which covers the opaque case only): the platform's
+ * `frame-ancestors` lists Civitai's own sites and not the block's origin, so the
+ * block as an ancestor fails it.
  *
  * 🔴 EXTERNAL PLATFORM MEASUREMENT — NOTHING IN THIS REPO VERIFIES THE MATRIX
  * BELOW. It was taken on 2026-10-03 against a local two-origin Chromium replica
@@ -56,11 +59,13 @@
  * WHAT THIS MODULE DOES
  * =====================
  * The one thing that works: fetch the nested document's HTML (the static host
- * sends `Access-Control-Allow-Origin: *`, so a null-origin `fetch` succeeds
- * where a frame load does not), rewrite its base URL to the absolute location
- * it was fetched from, and hand the string to an iframe's `srcdoc`. A `srcdoc`
- * frame inherits the parent's opaque origin and carries NO response headers of
- * its own, so neither policy applies to it.
+ * sends `Access-Control-Allow-Origin: *`, so even a null-origin `fetch`
+ * succeeds where a frame load does not; from a published block's real origin
+ * the fetch of its own document is same-origin), rewrite its base URL to the
+ * absolute location it was fetched from, and hand the string to an iframe's
+ * `srcdoc`. A `srcdoc` frame carries NO response headers of its own, so neither
+ * policy applies to it. Its origin is the parent's only if it is not sandboxed:
+ * with the `sandbox="allow-scripts"` this module's callers set, it is opaque.
  *
  * 🔴 PREFER A SINGLE-DOCUMENT DESIGN. An engine build (Defold, Unity, Phaser,
  * …) is a `<canvas>` plus a JS loader and normally mounts straight into the
@@ -165,7 +170,7 @@ export interface InjectBaseHrefResult {
  *
  * This is the whole mechanism, and the reason it is a separate function with
  * tests of its own: a `srcdoc` document's own base URL is `about:srcdoc`, which
- * inherits the embedder's — an opaque origin — so every `src="loader.js"` and
+ * inherits the embedder's (and is opaque in a sandboxed frame) — so every `src="loader.js"` and
  * `url(font.woff2)` in the fetched markup resolves to nothing. A wrong or
  * missing `<base>` breaks every relative load in the document **with no error
  * naming the base**, which is why it is pinned by its own test.
@@ -338,8 +343,9 @@ export async function fetchNestedDocument(
     // meaning what it means.
     if (options.signal?.aborted) throw cause;
     throw new NestedDocumentError(
-      `fetchNestedDocument: request to ${url} failed. A block runs at an opaque origin, so the ` +
-        'host must answer with Access-Control-Allow-Origin.',
+      `fetchNestedDocument: request to ${url} failed. A URL cross-origin to the block's frame ` +
+        '(every URL, in an opaque-origin frame) needs the host to answer with ' +
+        'Access-Control-Allow-Origin.',
       { code: 'network-error', url, cause },
     );
   }

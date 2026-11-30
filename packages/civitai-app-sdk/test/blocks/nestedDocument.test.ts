@@ -880,8 +880,8 @@ describe('fetchNestedDocument — failures', () => {
     expect((thrown as NestedDocumentError).cause).toBe(cause);
     expect((thrown as NestedDocumentError).message).toBe(
       'fetchNestedDocument: request to https://blocks-fixture.example/engine/boot.html failed. ' +
-        'A block runs at an opaque origin, so the host must answer with ' +
-        'Access-Control-Allow-Origin.',
+        "A URL cross-origin to the block's frame (every URL, in an opaque-origin frame) " +
+        'needs the host to answer with Access-Control-Allow-Origin.',
     );
   });
 
