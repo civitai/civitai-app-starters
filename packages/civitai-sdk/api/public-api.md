@@ -3924,14 +3924,13 @@ export interface BlockToken {
  * — its only remaining `@civitai/app-sdk/blocks` import is in a test file — so
  * without this module its shipped bundle has no repair at all.
  *
- * Civitai Apps run in an iframe sandboxed as `allow-scripts allow-forms`,
- * deliberately WITHOUT `allow-same-origin` (see civitai's
- * `src/components/AppBlocks/sandbox.ts`: `intersectSandbox` adds
- * `allow-same-origin` only for the `internal`/`verified` trust tiers, and in v1
- * every approved block is `unverified`). The document therefore has an
- * **opaque origin**, and there is no origin to key web storage against, so the
- * platform does not merely return an empty store — merely *reading* the
- * property throws:
+ * A published Civitai App runs at its own origin, where web storage works.
+ * Some frames are still sandboxed WITHOUT `allow-same-origin` (see civitai's
+ * `src/components/AppBlocks/sandbox.ts`: `mayGrantSameOrigin` refuses a
+ * moderator-review frame, and an `unverified` block that declares an
+ * `apps:storage:shared:*` scope). Such a document has an **opaque origin**, and
+ * there is no origin to key web storage against, so the platform does not
+ * merely return an empty store — merely *reading* the property throws:
  *
  *   SecurityError: Failed to read the 'localStorage' property from 'Window':
  *   The document is sandboxed and lacks the 'allow-same-origin' flag.

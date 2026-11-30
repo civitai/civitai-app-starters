@@ -8,12 +8,12 @@
  * bundled content by URL. Neither is a bug, and neither has a manifest-side
  * workaround:
  *
- *   1. A block's own frame is sandboxed with the manifest's `iframe.sandbox`
- *      tokens intersected by a trust-tier allowlist. An unverified block keeps
- *      `allow-scripts allow-forms` and nothing else — `allow-same-origin` is
- *      refused at `civitai app validate` time ("forbidden outside the internal
- *      trust tier") and re-stripped host-side even if it reached the manifest.
- *      So the block document's origin is OPAQUE: `window.origin === "null"`.
+ *   1. A block cannot declare `allow-same-origin` (refused at `civitai app
+ *      validate` time, "forbidden outside the internal trust tier", and
+ *      re-stripped host-side); the HOST decides it. A published block is now
+ *      framed at its own origin, `https://<blockId>.civit.ai`; a moderator-
+ *      review frame, and an unverified block that declares an
+ *      `apps:storage:shared:*` scope, stay OPAQUE: `window.origin === "null"`.
  *
  *   2. Every path served from `https://<blockId>.civit.ai/` — `.html`, `.js`,
  *      `.wasm`, archive files, all of it — carries
@@ -27,7 +27,10 @@
  * then URL-parses it, and the string `"null"` fails that parse, returning
  * Blocked before any source matching happens. So widening the allowlist cannot
  * fix this, and `X-Frame-Options: SAMEORIGIN` blocks it a second time on its
- * own.
+ * own. At a REAL origin the result is the same by derivation, NOT by the
+ * measurement below (which covers the opaque case only): the platform's
+ * `frame-ancestors` lists Civitai's own sites and not the block's origin, so the
+ * block as an ancestor fails it.
  *
  * 🔴 EXTERNAL PLATFORM MEASUREMENT — NOTHING IN THIS REPO VERIFIES THE MATRIX
  * BELOW. It was taken on 2026-10-03 against a local two-origin Chromium replica

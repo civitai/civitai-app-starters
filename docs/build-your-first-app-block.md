@@ -292,7 +292,7 @@ published block is framed at its own origin, `https://<blockId>.civit.ai`, at
 its version path `/v/<sha>/`, so web storage works there, scoped to the app (see
 [Frame origin and browser storage](https://developer.civitai.com/apps/guide/concepts#frame-origin)).
 Some frames stay **opaque** (`window.origin` is the string `"null"`): the frame
-a moderator reviews your block in, and a block that declares an
+a moderator reviews your block in, and an unverified block that declares an
 `apps:storage:shared:*` scope. Either way, one consequence catches game- and
 engine-shaped apps late:
 

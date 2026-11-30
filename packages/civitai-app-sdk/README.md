@@ -545,7 +545,7 @@ A published block is framed at its own origin, `https://<blockId>.civit.ai`
 (at its version path, `/v/<sha>/`), where web storage, IndexedDB and the rest
 work normally, scoped to the app
 ([Frame origin and browser storage](https://developer.civitai.com/apps/guide/concepts#frame-origin)).
-Some frames are still sandboxed **without `allow-same-origin`**: a block that
+Some frames are still sandboxed **without `allow-same-origin`**: an unverified block that
 declares an `apps:storage:shared:*` scope, and the frame a moderator reviews a
 block in. There the document has an *opaque origin* (`self.origin === 'null'`),
 there is no origin to key web storage against, and the platform doesn't hand

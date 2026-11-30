@@ -87,7 +87,7 @@ export function App() {
 A published block is framed at its own origin, `https://<blockId>.civit.ai`,
 where web storage works normally
 ([Frame origin and browser storage](https://developer.civitai.com/apps/guide/concepts#frame-origin)).
-Some frames still have no `allow-same-origin` (a block that declares an
+Some frames still have no `allow-same-origin` (an unverified block that declares an
 `apps:storage:shared:*` scope, and the frame a moderator reviews a block in), so
 the document runs at an **opaque origin** where even *reading* `localStorage`
 throws a `SecurityError` — most often from a third-party dependency you can't

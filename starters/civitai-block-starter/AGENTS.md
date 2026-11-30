@@ -69,13 +69,13 @@ That changes the trust model:
 - The block never sees a `client_secret`. There's nothing to leak.
 - The iframe is sandboxed by civitai.com and `window.parent.document` is
   unreachable. A published block runs at its own origin,
-  `https://<blockId>.civit.ai`, framed at `/v/<sha>/`, so `localStorage`,
-  IndexedDB and the rest work, scoped to the app; route with hashes or a
-  relative base, not on `location.pathname`. A service worker must register
-  with a relative URL (`./sw.js`) and is confined to that version's path. Keep
-  `@civitai/sdk/safe-storage` first anyway: moderator review (and a block that
-  declares an `apps:storage:shared:*` scope) runs at an opaque origin, where
-  reading `localStorage` throws. See
+  `https://<blockId>.civit.ai`, so `localStorage`, IndexedDB and the rest
+  work, scoped to the app. Its run page frames it at `/v/<sha>/` (route with
+  hashes or a relative base, not on `location.pathname`); a model-slot frame
+  like this starter's loads the root, where no service worker script is
+  served. Keep `@civitai/sdk/safe-storage` first anyway: moderator review (and
+  an unverified block that declares an `apps:storage:shared:*` scope) runs at
+  an opaque origin, where reading `localStorage` throws. See
   https://developer.civitai.com/apps/guide/concepts#frame-origin
 - 🔴 `allow-modals` is not granted (this starter's manifest does not
   declare it, and the unverified tier allows only `allow-scripts allow-forms`),
