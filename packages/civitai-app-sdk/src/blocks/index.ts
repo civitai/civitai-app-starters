@@ -9,7 +9,7 @@
  * (node-only); see the note on `BlockManifestError` below.
  */
 
-// FIRST import, on purpose. Some block frames (moderator review; a block that
+// FIRST import, on purpose. Some block frames (moderator review; an unverified block that
 // declares an `apps:storage:shared:*` scope) are at an opaque origin (sandbox
 // without `allow-same-origin`), where touching `localStorage`/`sessionStorage`
 // THROWS — including from third-party dependencies nobody can guard from the

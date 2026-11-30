@@ -3829,7 +3829,7 @@ document you hand it; point it at your block's own root element and the problem
 class disappears.
 
 When a separate document is genuinely required, fetch it and inline it as the
-iframe's `srcdoc` — a `srcdoc` frame inherits your block's origin and carries no
+iframe's `srcdoc` — a `srcdoc` frame (opaque when sandboxed, as below) carries no
 response headers, so neither policy applies:
 
 ```tsx

@@ -1371,7 +1371,7 @@ overrides, a cursor it ignores, a read that never settles). Copy it if it helps.
 ## Web storage in a block
 
 A published block is framed at its own origin, `https://<blockId>.civit.ai`
-(at its version path, `/v/<sha>/`), where web storage works normally, scoped to
+(on its run page, at its version path `/v/<sha>/`), where web storage works normally, scoped to
 the app
 ([Frame origin and browser storage](https://developer.civitai.com/apps/guide/concepts#frame-origin)).
 Some frames are still at an **opaque origin**: civitai's `intersectSandbox`

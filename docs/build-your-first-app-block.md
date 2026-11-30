@@ -321,8 +321,8 @@ along with a frame boundary you would otherwise have to postMessage across.
 
 **When a separate document is genuinely required** (a third-party viewer that
 insists on owning `document`, a build you cannot alter), fetch the document and
-inline it as the iframe's `srcdoc`. A `srcdoc` frame inherits your block's origin
-and carries no response headers of its own, so neither policy applies. The SDK
+inline it as the iframe's `srcdoc`. A `srcdoc` frame (opaque when sandboxed, as
+below) carries no response headers of its own, so neither policy applies. The SDK
 ships the fetch-plus-rewrite:
 
 ```tsx

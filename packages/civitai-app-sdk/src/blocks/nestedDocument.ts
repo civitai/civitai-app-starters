@@ -59,11 +59,13 @@
  * WHAT THIS MODULE DOES
  * =====================
  * The one thing that works: fetch the nested document's HTML (the static host
- * sends `Access-Control-Allow-Origin: *`, so a null-origin `fetch` succeeds
- * where a frame load does not), rewrite its base URL to the absolute location
- * it was fetched from, and hand the string to an iframe's `srcdoc`. A `srcdoc`
- * frame inherits the parent's opaque origin and carries NO response headers of
- * its own, so neither policy applies to it.
+ * sends `Access-Control-Allow-Origin: *`, so even a null-origin `fetch`
+ * succeeds where a frame load does not; from a published block's real origin
+ * the fetch of its own document is same-origin), rewrite its base URL to the
+ * absolute location it was fetched from, and hand the string to an iframe's
+ * `srcdoc`. A `srcdoc` frame carries NO response headers of its own, so neither
+ * policy applies to it. Its origin is the parent's only if it is not sandboxed:
+ * with the `sandbox="allow-scripts"` this module's callers set, it is opaque.
  *
  * 🔴 PREFER A SINGLE-DOCUMENT DESIGN. An engine build (Defold, Unity, Phaser,
  * …) is a `<canvas>` plus a JS loader and normally mounts straight into the
@@ -168,7 +170,7 @@ export interface InjectBaseHrefResult {
  *
  * This is the whole mechanism, and the reason it is a separate function with
  * tests of its own: a `srcdoc` document's own base URL is `about:srcdoc`, which
- * inherits the embedder's — an opaque origin — so every `src="loader.js"` and
+ * inherits the embedder's (and is opaque in a sandboxed frame) — so every `src="loader.js"` and
  * `url(font.woff2)` in the fetched markup resolves to nothing. A wrong or
  * missing `<base>` breaks every relative load in the document **with no error
  * naming the base**, which is why it is pinned by its own test.
@@ -341,8 +343,9 @@ export async function fetchNestedDocument(
     // meaning what it means.
     if (options.signal?.aborted) throw cause;
     throw new NestedDocumentError(
-      `fetchNestedDocument: request to ${url} failed. A block runs at an opaque origin, so the ` +
-        'host must answer with Access-Control-Allow-Origin.',
+      `fetchNestedDocument: request to ${url} failed. A URL cross-origin to the block's frame ` +
+        '(every URL, in an opaque-origin frame) needs the host to answer with ' +
+        'Access-Control-Allow-Origin.',
       { code: 'network-error', url, cause },
     );
   }

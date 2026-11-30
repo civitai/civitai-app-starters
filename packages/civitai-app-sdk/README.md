@@ -542,7 +542,7 @@ this plugin is the only way the manifest reaches `@civitai/sdk`.
 ### Web storage in a block (`@civitai/app-sdk/safe-storage`)
 
 A published block is framed at its own origin, `https://<blockId>.civit.ai`
-(at its version path, `/v/<sha>/`), where web storage, IndexedDB and the rest
+(on its run page, at its version path `/v/<sha>/`), where web storage, IndexedDB and the rest
 work normally, scoped to the app
 ([Frame origin and browser storage](https://developer.civitai.com/apps/guide/concepts#frame-origin)).
 Some frames are still sandboxed **without `allow-same-origin`**: an unverified block that
@@ -632,7 +632,7 @@ Phaser) is a `<canvas>` plus a JS loader that normally mounts straight into the
 document you hand it, which avoids the whole problem class.
 
 When a separate document is genuinely required, fetch it and inline it as the
-iframe's `srcdoc` — that frame inherits your block's origin and carries no
+iframe's `srcdoc` — that frame (opaque when sandboxed, as below) carries no
 response headers of its own:
 
 ```ts
