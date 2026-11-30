@@ -1,5 +1,11 @@
 # @civitai/blocks-react
 
+## 0.89.1
+
+### Patch Changes
+
+- 56dba27: Docs: a published block is now framed at its own origin, `https://<blockId>.civit.ai`, where web storage works. The README storage sections and doc comments now name the frames that are still opaque: moderator review, and an unverified block that declares an `apps:storage:shared:*` scope. The safe-storage shim is still needed in those frames. The nested-document notes no longer assume an opaque origin. The `fetchNestedDocument` network-error message now says a URL cross-origin to the block's frame needs `Access-Control-Allow-Origin`.
+
 ## 0.89.0
 
 ### Minor Changes
@@ -1096,15 +1102,15 @@ href="/real/"></head>` the scan skipped past the empty tag to the second one, so
     **benign control stayed green**. That pair is what attributes a failure to the
     input's SHAPE rather than to a loaded machine.
 
-                                                                                                                                                                    🔴 **No millisecond figure is quoted, deliberately.** This bullet previously
-                                                                                                                                                                    stated `expected 2722.071061 to be less than 500` and a `10-15 ms` control, and
-                                                                                                                                                                    the test header built a `~5.4x margin` out of them. Re-measured twice since, the
-                                                                                                                                                                    same quantities read 1,969 ms and then 1,790-2,886 ms, with the control at
-                                                                                                                                                                    1.8-5.3 ms — so a margin MULTIPLIER is a property of the box's load, not of the
-                                                                                                                                                                    code. The durable statement is the 500 ms bound and the three-orders-of-magnitude
-                                                                                                                                                                    gap it sits in; the observed ranges live in the `LINEAR_BUDGET_MS` docblock in
-                                                                                                                                                                    `packages/civitai-app-sdk/test/blocks/nestedDocument.test.ts`, labelled as
-                                                                                                                                                                    single measurements on one machine.
+                                                                                                                                                                        🔴 **No millisecond figure is quoted, deliberately.** This bullet previously
+                                                                                                                                                                        stated `expected 2722.071061 to be less than 500` and a `10-15 ms` control, and
+                                                                                                                                                                        the test header built a `~5.4x margin` out of them. Re-measured twice since, the
+                                                                                                                                                                        same quantities read 1,969 ms and then 1,790-2,886 ms, with the control at
+                                                                                                                                                                        1.8-5.3 ms — so a margin MULTIPLIER is a property of the box's load, not of the
+                                                                                                                                                                        code. The durable statement is the 500 ms bound and the three-orders-of-magnitude
+                                                                                                                                                                        gap it sits in; the observed ranges live in the `LINEAR_BUDGET_MS` docblock in
+                                                                                                                                                                        `packages/civitai-app-sdk/test/blocks/nestedDocument.test.ts`, labelled as
+                                                                                                                                                                        single measurements on one machine.
 
   - **In the hook:** the deadline wired to the shared controller but not
     distinguished from an unmount (the swallowing described below) → 1 red,
@@ -2924,10 +2930,10 @@ URL('https://civitai.com/evil').origin` is `https://civitai.com`).
   actual packed tarballs — an app on `@civitai/components-react@0.4.0` that also pulls
   `@civitai/blocks-react@0.56.1`:
 
-                                                                                                                    before   @civitai/theme       0.3.0 (nested) + 0.3.1  — 2 copies
-                                                                                                                             @civitai/components  0.4.0 (nested) + 0.4.2  — 2 copies
-                                                                                                                    after    @civitai/theme       0.3.1                   — 1 copy
-                                                                                                                             @civitai/components  0.4.2                   — 1 copy
+                                                                                                                      before   @civitai/theme       0.3.0 (nested) + 0.3.1  — 2 copies
+                                                                                                                               @civitai/components  0.4.0 (nested) + 0.4.2  — 2 copies
+                                                                                                                      after    @civitai/theme       0.3.1                   — 1 copy
+                                                                                                                               @civitai/components  0.4.2                   — 1 copy
 
   That is not only bloat. `injectTokens()` is DOM-marker idempotent and **first copy
   wins**, so the first token bump that changes a _value_ would have shipped stale tokens
