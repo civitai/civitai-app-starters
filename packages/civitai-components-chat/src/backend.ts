@@ -5,7 +5,7 @@ import type { ChatConversationStore } from './store/conversation-store.js';
 
 /** What {@link ChatTranscribe} is called with besides the recording. */
 export interface ChatTranscribeOptions {
-  /** The language the viewer speaks, as they chose it beside the microphone (else the browser's): a code such as `'en'`. */
+  /** The language the viewer speaks, as they chose it in the microphone's language menu (else the browser's): a code such as `'en'`. */
   language?: string;
   /** Aborted when the viewer cancels the recording or stops the transcription; the result is then ignored. */
   signal?: AbortSignal;

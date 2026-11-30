@@ -1505,7 +1505,7 @@ civitai-chat-composer {
 
 /* The buttons keep their full size; the hint, then the model's name, give way in a narrow chat. */
 .cvt-composer-actions > .cvt-icon-button,
-.cvt-composer-actions > .cvt-voice-language {
+.cvt-composer-actions > .cvt-mic {
   flex: none;
 }
 
@@ -1560,39 +1560,102 @@ civitai-chat-composer {
   cursor: default;
 }
 
-.cvt-voice-language {
-  position: relative;
+.cvt-mic {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* A long press opens the language menu: not the page's text selection or callout. */
+.cvt-mic > .cvt-icon-button {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* The microphone's language: a slim chevron joined to it, not a control of its own in the row. */
+.cvt-mic-language {
   display: inline-grid;
   place-items: center;
-  min-width: 32px;
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--civitai-color-border);
-  border-radius: 999px;
+  /* 24px: the smallest target WCAG 2.2 allows (2.5.8), beside the 32px microphone, not over it. */
+  width: 24px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--civitai-radius, 8px);
+  background: none;
   color: var(--civitai-color-text-dimmed);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  cursor: pointer;
 }
 
-.cvt-voice-language:hover,
-.cvt-voice-language:focus-within {
+.cvt-mic-language:hover:not(:disabled),
+.cvt-mic-language[aria-expanded='true'] {
+  background: var(--civitai-color-surface-2);
   color: var(--civitai-color-text);
-  border-color: var(--civitai-color-text-dimmed);
 }
 
-.cvt-voice-language:focus-within {
+.cvt-mic-language:focus-visible {
   outline: 2px solid var(--civitai-color-primary);
   outline-offset: 2px;
 }
 
-.cvt-voice-language select {
+.cvt-mic-language:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cvt-mic-language svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Opens above the message box, at its right edge, under the microphone. */
+.cvt-voice-menu {
   position: absolute;
-  inset: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 10;
+  display: grid;
+  gap: 2px;
+  width: min(220px, 100%);
+  max-height: min(360px, 60vh);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--civitai-color-border);
+  border-radius: 12px;
+  background: var(--civitai-color-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.cvt-voice-menu button {
+  display: block;
   width: 100%;
-  opacity: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--civitai-radius, 8px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
   cursor: pointer;
-  font-size: 16px;
+}
+
+.cvt-voice-menu button:hover,
+.cvt-voice-menu button:focus-visible {
+  background: var(--civitai-color-border);
+  outline: none;
+}
+
+.cvt-voice-menu button[aria-checked='true'] {
+  box-shadow: inset 2px 0 0 var(--civitai-color-primary);
+  font-weight: 600;
 }
 
 /* The chat's model: a chip by the add button, its list opening above the message box. */

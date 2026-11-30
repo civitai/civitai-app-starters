@@ -13,6 +13,8 @@ import type { StripItem } from './lib/civitai-chat-attachment-strip.js';
 import { LightElement, emit } from './light.js';
 
 const LEVEL_BARS = 48;
+/** How long a press on the microphone is held to open its language menu instead of recording. */
+const LONG_PRESS_MS = 500;
 
 const CONVERSATION_LABELS = {
   starting: 'Connecting…',
@@ -45,6 +47,7 @@ export class CivitaiChatComposer extends LightElement {
     text: { state: true },
     recording: { state: true },
     levels: { state: true },
+    languagesOpen: { state: true },
   };
 
   declare running: boolean;
@@ -77,6 +80,8 @@ export class CivitaiChatComposer extends LightElement {
   declare text: string;
   declare recording: boolean;
   declare levels: number[];
+  /** The microphone's language menu is open. */
+  declare languagesOpen: boolean;
 
   #recorder?: VoiceRecorder | PcmRecorder;
   #barAt = 0;
@@ -99,11 +104,23 @@ export class CivitaiChatComposer extends LightElement {
     this.talk = false;
     this.recording = false;
     this.levels = [];
+    this.languagesOpen = false;
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#recorder?.cancel();
+    clearTimeout(this.#pressTimer);
+    this.#longPressed = false;
+    // Put back on the page later, it comes back closed rather than open with no outside press to close it.
+    this.languagesOpen = false;
+    document.removeEventListener('pointerdown', this.#onOutsideLanguages, true);
+  }
+
+  protected override updated(changed: Map<PropertyKey, unknown>): void {
+    if (!changed.has('languagesOpen')) return;
+    if (this.languagesOpen) document.addEventListener('pointerdown', this.#onOutsideLanguages, true);
+    else document.removeEventListener('pointerdown', this.#onOutsideLanguages, true);
   }
 
   get draft(): string {
@@ -141,6 +158,8 @@ export class CivitaiChatComposer extends LightElement {
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
     const level = this.conversation?.level;
     if (changed.has('conversation') && level !== undefined) this.#pushLevel(level);
+    // The menu goes with the microphone: not left open behind a recording, a reply or a held box.
+    if (this.languagesOpen && (this.running || this.disabled || this.recording || this.transcribing || this.conversation)) this.languagesOpen = false;
   }
 
   // A bar about every 70 ms keeps the meter moving at reading speed.
@@ -325,18 +344,139 @@ export class CivitaiChatComposer extends LightElement {
     </div>`;
   }
 
-  #languagePicker(): TemplateResult {
-    return html`<label class="cvt-voice-language" title="The language you speak">
-      <span aria-hidden="true">${this.voiceLanguage.toUpperCase()}</span>
-      <select
-        aria-label="The language you speak"
-        .value=${this.voiceLanguage}
+  #languageName(): string {
+    return VOICE_LANGUAGES.find((language) => language.code === this.voiceLanguage)?.name ?? this.voiceLanguage.toUpperCase();
+  }
+
+  #openLanguages(): void {
+    this.languagesOpen = true;
+    // The chosen language, else the first (a code the list does not have checks none).
+    void this.updateComplete.then(() => (this.querySelector<HTMLElement>('.cvt-voice-menu [aria-checked="true"]') ?? this.querySelector<HTMLElement>('.cvt-voice-menu [role="menuitemradio"]'))?.focus());
+  }
+
+  #closeLanguages(focusToggle = true): void {
+    this.languagesOpen = false;
+    if (focusToggle) void this.updateComplete.then(() => this.querySelector<HTMLElement>('.cvt-mic-language')?.focus());
+  }
+
+  #pickLanguage(code: string): void {
+    this.#closeLanguages();
+    if (code !== this.voiceLanguage) emit(this, 'cvt-voice-language', { language: code });
+  }
+
+  #onOutsideLanguages = (event: PointerEvent): void => {
+    // This composer's own microphone group only: another chat's on the same page is outside.
+    const mic = this.querySelector('.cvt-mic');
+    if (!mic || !event.composedPath().includes(mic)) this.#closeLanguages(false);
+  };
+
+  #onLanguagesKey = (event: KeyboardEvent): void => {
+    const items = [...this.querySelectorAll<HTMLElement>('.cvt-voice-menu [role="menuitemradio"]')];
+    const at = items.indexOf(event.composedPath()[0] as HTMLElement);
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.#closeLanguages();
+    } else if (step) {
+      event.preventDefault();
+      items[(at + step + items.length) % items.length]?.focus();
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      (event.key === 'Home' ? items[0] : items.at(-1))?.focus();
+    } else if (event.key === 'Tab') {
+      this.#closeLanguages(false);
+    }
+  };
+
+  // A long press on the microphone opens its language menu too, and that press then records nothing.
+  #pressTimer?: ReturnType<typeof setTimeout>;
+  #longPressed = false;
+  /** A touch or pen press on the microphone is held, not yet long. */
+  #pressing = false;
+
+  #onMicDown = (event: PointerEvent): void => {
+    this.#longPressed = false;
+    if (event.pointerType === 'mouse' || this.disabled) return;
+    clearTimeout(this.#pressTimer);
+    this.#pressing = true;
+    this.#pressTimer = setTimeout(() => {
+      this.#pressing = false;
+      this.#longPressed = true;
+      this.#openLanguages();
+    }, LONG_PRESS_MS);
+  };
+
+  #endPress(): void {
+    clearTimeout(this.#pressTimer);
+    this.#pressing = false;
+  }
+
+  #onMicUp = (): void => this.#endPress();
+
+  #onMicClick = (): void => {
+    // Only the click that ends that press: any new press or key on the microphone clears it first.
+    if (this.#longPressed) {
+      this.#longPressed = false;
+      return;
+    }
+    void this.#record();
+  };
+
+  /**
+   * The microphone, and beside it a small chevron opening the language it listens for (also on a long
+   * press, or a right click, on the microphone). The language is not its own control in the row: on a
+   * phone that took room the message box's controls need.
+   */
+  #microphone(): TemplateResult {
+    const name = this.#languageName();
+    return html`<span class="cvt-mic">
+      <button
+        class="cvt-icon-button"
+        type="button"
+        aria-label="Talk instead of typing"
+        title=${this.hostVoice ? 'Talk instead of typing' : 'Talk instead of typing (about 2 Buzz)'}
         ?disabled=${this.disabled}
-        @change=${(event: Event) => emit(this, 'cvt-voice-language', { language: (event.target as HTMLSelectElement).value })}
+        @click=${this.#onMicClick}
+        @pointerdown=${this.#onMicDown}
+        @pointerup=${this.#onMicUp}
+        @pointercancel=${this.#onMicUp}
+        @pointerleave=${this.#onMicUp}
+        @keydown=${() => (this.#longPressed = false)}
+        @contextmenu=${(event: Event) => {
+          event.preventDefault();
+          if (this.disabled) return;
+          // A long press fires this too: one menu, not a second open from the timer, and the click
+          // that may still follow that press records nothing.
+          if (this.#pressing) this.#longPressed = true;
+          this.#endPress();
+          this.#openLanguages();
+        }}
       >
-        ${VOICE_LANGUAGES.map((language) => html`<option value=${language.code} ?selected=${language.code === this.voiceLanguage}>${language.name}</option>`)}
-      </select>
-    </label>`;
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+      </button>
+      <button
+        class="cvt-mic-language"
+        type="button"
+        aria-label=${`Voice language: ${name}`}
+        title=${`The language you speak: ${name}`}
+        aria-haspopup="menu"
+        aria-expanded=${String(this.languagesOpen)}
+        ?disabled=${this.disabled}
+        @click=${() => (this.languagesOpen ? this.#closeLanguages() : this.#openLanguages())}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      ${this.languagesOpen
+        ? html`<ul class="cvt-voice-menu" role="menu" aria-label="The language you speak" @keydown=${this.#onLanguagesKey}>
+            ${VOICE_LANGUAGES.map(
+              (language) => html`<li role="none">
+                <button type="button" role="menuitemradio" lang=${language.code} aria-checked=${String(language.code === this.voiceLanguage)} @click=${() => this.#pickLanguage(language.code)}>${language.name}</button>
+              </li>`,
+            )}
+          </ul>`
+        : nothing}
+    </span>`;
   }
 
   #typing(): TemplateResult {
@@ -358,12 +498,7 @@ export class CivitaiChatComposer extends LightElement {
               </button>`}
           ${this.modelPicker ?? nothing}
           <span id="cvt-composer-hint" class="cvt-hint">Enter to send, Shift+Enter for a new line</span>
-          ${this.#canDictate && !this.running ? this.#languagePicker() : nothing}
-          ${this.#canDictate && !this.running
-            ? html`<button class="cvt-icon-button" type="button" aria-label="Talk instead of typing" title=${this.hostVoice ? 'Talk instead of typing' : 'Talk instead of typing (about 2 Buzz)'} ?disabled=${this.disabled} @click=${() => void this.#record()}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-              </button>`
-            : nothing}
+          ${this.#canDictate && !this.running ? this.#microphone() : nothing}
           ${this.talk && canStreamPcm()
             ? html`<button class="cvt-icon-button" type="button" aria-label="Talk with the assistant" title="Talk with the assistant, hands free (Buzz per minute of speech and per reply read aloud)" ?disabled=${this.disabled} @click=${() => emit(this, 'cvt-conversation-start')}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>

@@ -189,8 +189,8 @@ chat.backend = {
   browser that records only that), of one phrase: the chat cuts the recording at the viewer's pauses
   and calls `transcribe` for each phrase as it ends, so one recording can make several calls, some at
   once. The words of every phrase go into the message box in the order spoken. `language` is the code
-  (`'en'`, `'de'`, …) the viewer chose with the chip beside the microphone, else the first of the
-  browser's languages that chip offers, else `'en'`. `signal` is aborted when the viewer cancels the recording or
+  (`'en'`, `'de'`, …) the viewer chose in the microphone's language menu (its chevron, or a long
+  press on it), else the first of the browser's languages that menu offers, else `'en'`. `signal` is aborted when the viewer cancels the recording or
   stops the transcription; whatever `transcribe` returns after that is ignored.
 - **The same dictation as on Civitai, without live words.** The viewer records, sees the level, and
   stops to edit the text or sends it at once; `Escape` or the cancel button throws the recording away,

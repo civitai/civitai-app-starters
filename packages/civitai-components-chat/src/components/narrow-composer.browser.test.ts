@@ -73,7 +73,7 @@ describe('the message box at phone width', () => {
     const actions = composer.querySelector<HTMLElement>('.cvt-composer-actions')!;
     const send = composer.querySelector<HTMLElement>('.cvt-send')!;
     const chip = composer.querySelector<HTMLElement>('.cvt-model-chip')!;
-    const buttons = [...actions.querySelectorAll<HTMLElement>('.cvt-icon-button, .cvt-voice-language, .cvt-send')];
+    const buttons = [...actions.querySelectorAll<HTMLElement>('.cvt-icon-button, .cvt-send')];
     const main = root.querySelector<HTMLElement>('.cvt-main')!;
 
     const report = JSON.stringify({
@@ -93,6 +93,11 @@ describe('the message box at phone width', () => {
       // Still a full-size target: the fix may not squeeze the buttons to make room.
       expect(rect(button).width, `${button.getAttribute('aria-label')} squeezed: ${report}`).toBeGreaterThanOrEqual(31.5);
     }
+    // The microphone's language chevron: slimmer than a button, still a 24px target (WCAG 2.2, 2.5.8).
+    const chevron = actions.querySelector<HTMLElement>('.cvt-mic-language');
+    expect(chevron, `no language chevron on the microphone: ${report}`).not.toBeNull();
+    expect(inside(rect(chevron!), rect(box)), `the language chevron outside the message box: ${report}`).toBe(true);
+    expect(rect(chevron!).width, `the language chevron squeezed: ${report}`).toBeGreaterThanOrEqual(24);
     expect(actions.scrollWidth, `the row of controls overflows: ${report}`).toBeLessThanOrEqual(actions.clientWidth);
     // One line: nothing in the row (the hidden hint included) wraps to make it taller than its buttons.
     expect(actions.clientHeight, `the row of controls wraps: ${report}`).toBeLessThanOrEqual(34);
