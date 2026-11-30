@@ -1575,9 +1575,9 @@ civitai-chat-composer {
 .cvt-mic-language {
   display: inline-grid;
   place-items: center;
-  width: 16px;
+  /* 24px: the smallest target WCAG 2.2 allows (2.5.8), beside the 32px microphone, not over it. */
+  width: 24px;
   height: 32px;
-  margin-left: -4px;
   padding: 0;
   border: none;
   border-radius: var(--civitai-radius, 8px);

@@ -111,6 +111,9 @@ export class CivitaiChatComposer extends LightElement {
     super.disconnectedCallback();
     this.#recorder?.cancel();
     clearTimeout(this.#pressTimer);
+    this.#longPressed = false;
+    // Put back on the page later, it comes back closed rather than open with no outside press to close it.
+    this.languagesOpen = false;
     document.removeEventListener('pointerdown', this.#onOutsideLanguages, true);
   }
 
@@ -347,7 +350,8 @@ export class CivitaiChatComposer extends LightElement {
 
   #openLanguages(): void {
     this.languagesOpen = true;
-    void this.updateComplete.then(() => this.querySelector<HTMLElement>('.cvt-voice-menu [aria-checked="true"]')?.focus());
+    // The chosen language, else the first (a code the list does not have checks none).
+    void this.updateComplete.then(() => (this.querySelector<HTMLElement>('.cvt-voice-menu [aria-checked="true"]') ?? this.querySelector<HTMLElement>('.cvt-voice-menu [role="menuitemradio"]'))?.focus());
   }
 
   #closeLanguages(focusToggle = true): void {
@@ -361,7 +365,9 @@ export class CivitaiChatComposer extends LightElement {
   }
 
   #onOutsideLanguages = (event: PointerEvent): void => {
-    if (!event.composedPath().some((el) => el instanceof Element && el.classList.contains('cvt-mic'))) this.#closeLanguages(false);
+    // This composer's own microphone group only: another chat's on the same page is outside.
+    const mic = this.querySelector('.cvt-mic');
+    if (!mic || !event.composedPath().includes(mic)) this.#closeLanguages(false);
   };
 
   #onLanguagesKey = (event: KeyboardEvent): void => {
@@ -386,20 +392,30 @@ export class CivitaiChatComposer extends LightElement {
   // A long press on the microphone opens its language menu too, and that press then records nothing.
   #pressTimer?: ReturnType<typeof setTimeout>;
   #longPressed = false;
+  /** A touch or pen press on the microphone is held, not yet long. */
+  #pressing = false;
 
   #onMicDown = (event: PointerEvent): void => {
-    if (event.pointerType === 'mouse' || this.disabled) return;
     this.#longPressed = false;
+    if (event.pointerType === 'mouse' || this.disabled) return;
     clearTimeout(this.#pressTimer);
+    this.#pressing = true;
     this.#pressTimer = setTimeout(() => {
+      this.#pressing = false;
       this.#longPressed = true;
       this.#openLanguages();
     }, LONG_PRESS_MS);
   };
 
-  #onMicUp = (): void => clearTimeout(this.#pressTimer);
+  #endPress(): void {
+    clearTimeout(this.#pressTimer);
+    this.#pressing = false;
+  }
+
+  #onMicUp = (): void => this.#endPress();
 
   #onMicClick = (): void => {
+    // Only the click that ends that press: any new press or key on the microphone clears it first.
     if (this.#longPressed) {
       this.#longPressed = false;
       return;
@@ -426,9 +442,15 @@ export class CivitaiChatComposer extends LightElement {
         @pointerup=${this.#onMicUp}
         @pointercancel=${this.#onMicUp}
         @pointerleave=${this.#onMicUp}
+        @keydown=${() => (this.#longPressed = false)}
         @contextmenu=${(event: Event) => {
           event.preventDefault();
-          if (!this.disabled) this.#openLanguages();
+          if (this.disabled) return;
+          // A long press fires this too: one menu, not a second open from the timer, and the click
+          // that may still follow that press records nothing.
+          if (this.#pressing) this.#longPressed = true;
+          this.#endPress();
+          this.#openLanguages();
         }}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>

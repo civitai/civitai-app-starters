@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
+import type { CivitaiChatComposer } from './civitai-chat-composer.js';
 import { defineElements } from './define.js';
 
 /**
@@ -71,8 +72,12 @@ describe('the voice language at a 375px phone viewport', () => {
     expect(toggle.getAttribute('aria-label')).toMatch(/^Voice language: /);
     expect(toggle.closest('.cvt-mic')).toBe(mic.closest('.cvt-mic'));
     expect(mic.closest('.cvt-mic')!.parentElement).toBe(actions);
-    // Slim: the microphone and its chevron together take less than two of the row's buttons did.
-    expect(rect(mic.closest('.cvt-mic')!).width, report).toBeLessThanOrEqual(48);
+    // Slimmer than the chip and microphone were (32 + 8 gap + 32 = 72), and the chevron is still a
+    // 24px target (WCAG 2.2, 2.5.8) beside the microphone, not laid over it.
+    expect(rect(mic.closest('.cvt-mic')!).width, report).toBeLessThanOrEqual(56);
+    expect(rect(toggle).width, report).toBeGreaterThanOrEqual(24);
+    expect(rect(toggle).height, report).toBeGreaterThanOrEqual(24);
+    expect(rect(toggle).left, report).toBeGreaterThanOrEqual(rect(mic).right - 0.5);
     // Still one line, nothing past the right edge.
     expect(actions.scrollWidth, report).toBeLessThanOrEqual(actions.clientWidth);
     expect(actions.clientHeight, report).toBeLessThanOrEqual(34);
@@ -140,5 +145,110 @@ describe('the voice language at a 375px phone viewport', () => {
     await vi.waitFor(() => expect(menuOf(root)).toBeNull());
     mic.click();
     await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+  });
+});
+
+// ── the composer on its own: the menu's keys, its closing, and the long press left behind ──
+
+async function mountComposer(language = 'en'): Promise<CivitaiChatComposer> {
+  const composer = document.createElement('civitai-chat-composer') as CivitaiChatComposer;
+  Object.assign(composer, { voice: true, hostVoice: true, voiceLanguage: language });
+  const frame = document.createElement('div');
+  frame.style.cssText = `width:${VIEWPORT.width}px;position:relative;margin-top:400px;`;
+  frame.append(composer);
+  document.body.append(frame);
+  await composer.updateComplete;
+  return composer;
+}
+
+const focusedText = () => (document.activeElement as HTMLElement | null)?.textContent;
+
+describe('the microphone language menu on its own', () => {
+  it('moves with the arrow keys, Home and End, and wraps', async () => {
+    await page.viewport(VIEWPORT.width, VIEWPORT.height);
+    const composer = await mountComposer('en');
+    await userEvent.click(composer.querySelector<HTMLElement>('.cvt-mic-language')!);
+    await vi.waitFor(() => expect(focusedText()).toBe('English'));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(focusedText()).toBe('Nederlands');
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+    expect(focusedText()).toBe('Tiếng Việt');
+    await userEvent.keyboard('{Home}');
+    expect(focusedText()).toBe('English');
+    await userEvent.keyboard('{End}');
+    expect(focusedText()).toBe('Tiếng Việt');
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).toBeNull());
+    expect(document.activeElement).toBe(composer.querySelector('.cvt-mic-language'));
+  });
+
+  it('closes on a press outside it, and stays open for one on its own microphone group', async () => {
+    await page.viewport(VIEWPORT.width, VIEWPORT.height);
+    const outside = document.createElement('button');
+    outside.textContent = 'elsewhere';
+    document.body.append(outside);
+    const composer = await mountComposer();
+    const other = await mountComposer();
+    await userEvent.click(composer.querySelector<HTMLElement>('.cvt-mic-language')!);
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).not.toBeNull());
+    // Another composer's microphone is outside this one.
+    other.querySelector('.cvt-mic')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).toBeNull());
+
+    await userEvent.click(composer.querySelector<HTMLElement>('.cvt-mic-language')!);
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).not.toBeNull());
+    composer.querySelector('.cvt-voice-menu')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    await composer.updateComplete;
+    expect(composer.querySelector('[role="menu"]')).not.toBeNull();
+    await userEvent.click(outside);
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).toBeNull());
+  });
+
+  it('closes when a reply starts, and comes back closed after leaving the page', async () => {
+    await page.viewport(VIEWPORT.width, VIEWPORT.height);
+    const composer = await mountComposer();
+    await userEvent.click(composer.querySelector<HTMLElement>('.cvt-mic-language')!);
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).not.toBeNull());
+    composer.running = true;
+    await composer.updateComplete;
+    expect(composer.querySelector('[role="menu"]')).toBeNull();
+    composer.running = false;
+    await composer.updateComplete;
+    expect(composer.querySelector('[role="menu"]')).toBeNull();
+
+    await userEvent.click(composer.querySelector<HTMLElement>('.cvt-mic-language')!);
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).not.toBeNull());
+    const parent = composer.parentElement!;
+    composer.remove();
+    parent.append(composer);
+    await composer.updateComplete;
+    expect(composer.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('opens on a right click, and a code it does not list still puts focus in the menu', async () => {
+    await page.viewport(VIEWPORT.width, VIEWPORT.height);
+    const composer = await mountComposer('xx');
+    const mic = composer.querySelector<HTMLElement>('[aria-label="Talk instead of typing"]')!;
+    await userEvent.click(mic, { button: 'right' });
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).not.toBeNull());
+    await vi.waitFor(() => expect(focusedText()).toBe('English'));
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).toBeNull());
+  });
+
+  it('a long press that no click followed does not swallow the next press of the microphone', async () => {
+    await page.viewport(VIEWPORT.width, VIEWPORT.height);
+    const composer = await mountComposer();
+    const mic = composer.querySelector<HTMLButtonElement>('[aria-label="Talk instead of typing"]')!;
+    const getUserMedia = vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(() => new Promise<MediaStream>(() => undefined));
+    mic.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true }));
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    mic.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true }));
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).not.toBeNull());
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(composer.querySelector('[role="menu"]')).toBeNull());
+    // Then the mouse: it records.
+    await userEvent.click(mic);
+    await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
   });
 });
