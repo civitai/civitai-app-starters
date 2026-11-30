@@ -73,7 +73,7 @@ describe('the message box at phone width', () => {
     const actions = composer.querySelector<HTMLElement>('.cvt-composer-actions')!;
     const send = composer.querySelector<HTMLElement>('.cvt-send')!;
     const chip = composer.querySelector<HTMLElement>('.cvt-model-chip')!;
-    const buttons = [...actions.querySelectorAll<HTMLElement>('.cvt-icon-button, .cvt-voice-language, .cvt-send')];
+    const buttons = [...actions.querySelectorAll<HTMLElement>('.cvt-icon-button, .cvt-send')];
     const main = root.querySelector<HTMLElement>('.cvt-main')!;
 
     const report = JSON.stringify({

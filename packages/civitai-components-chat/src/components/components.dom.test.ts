@@ -143,17 +143,29 @@ describe('civitai-chat-composer voice input', () => {
     expect(Math.abs(audio[0]!.length - 2048 / 3)).toBeLessThanOrEqual(1);
   });
 
-  it('lets the viewer say which language they speak', async () => {
+  it('lets the viewer say which language they speak, from the microphone\'s menu', async () => {
     fakeMicrophone();
     const composer = await mount('civitai-chat-composer', { voice: true, voiceLanguage: 'en' });
     const chosen: string[] = [];
     composer.addEventListener('cvt-voice-language', (e) => chosen.push((e as CustomEvent<{ language: string }>).detail.language));
-    const picker = composer.querySelector<HTMLSelectElement>('select[aria-label="The language you speak"]')!;
-    expect(picker.closest('label')!.textContent).toContain('EN');
+    // No language control of its own in the row: a chevron on the microphone names it.
+    expect(composer.querySelector('select')).toBeNull();
+    const toggle = composer.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    expect(toggle.getAttribute('aria-label')).toBe('Voice language: English');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
 
-    picker.value = 'nl';
-    picker.dispatchEvent(new Event('change'));
+    toggle.click();
+    await composer.updateComplete;
+    const menu = composer.querySelector('[role="menu"]')!;
+    expect(menu.getAttribute('aria-label')).toBe('The language you speak');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const checked = [...menu.querySelectorAll('[role="menuitemradio"][aria-checked="true"]')].map((item) => item.textContent);
+    expect(checked).toEqual(['English']);
+
+    [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find((item) => item.textContent === 'Nederlands')!.click();
+    await composer.updateComplete;
     expect(chosen).toEqual(['nl']);
+    expect(composer.querySelector('[role="menu"]')).toBeNull();
   });
 
   it('shows the words heard so far while the viewer is still talking', async () => {

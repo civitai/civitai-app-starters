@@ -170,10 +170,10 @@ describe('<civitai-chat> dictation through a host backend', () => {
     const chat = await mount((c) => (c.backend = backendOf(transcribe)));
     const recordings = phrasesOf(chat);
 
-    // The viewer picks German beside the microphone; it is what the hook is told.
-    const picker = composerOf(chat).querySelector<HTMLSelectElement>('select[aria-label="The language you speak"]')!;
-    picker.value = 'de';
-    picker.dispatchEvent(new Event('change'));
+    // The viewer picks German in the microphone's language menu; it is what the hook is told.
+    composerOf(chat).querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click();
+    await composerOf(chat).updateComplete;
+    composerOf(chat).querySelector<HTMLButtonElement>('[role="menuitemradio"][lang="de"]')!.click();
     await chat.updateComplete;
     composerOf(chat).draft = 'Paint';
 
