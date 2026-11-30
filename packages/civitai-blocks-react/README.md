@@ -84,10 +84,14 @@ export function App() {
 
 ## Web storage works, even sandboxed
 
-Block iframes have no `allow-same-origin`, so the document runs at an **opaque
-origin** where even *reading* `localStorage` throws a `SecurityError` — most
-often from a third-party dependency you can't guard from the outside, which then
-reports it as something else entirely.
+A published block is framed at its own origin, `https://<blockId>.civit.ai`,
+where web storage works normally
+([Frame origin and browser storage](https://developer.civitai.com/apps/guide/concepts#frame-origin)).
+Some frames still have no `allow-same-origin` (a block that declares an
+`apps:storage:shared:*` scope, and the frame a moderator reviews a block in), so
+the document runs at an **opaque origin** where even *reading* `localStorage`
+throws a `SecurityError` — most often from a third-party dependency you can't
+guard from the outside, which then reports it as something else entirely.
 
 Importing `@civitai/blocks-react` installs the SDK's in-memory `Storage`
 fallback over `localStorage` / `sessionStorage` when — and only when — a
@@ -3810,9 +3814,10 @@ const runUrl = hostToRunUrl('my-app.civit.ai'); // 'https://civitai.com/apps/run
 ## Embedding your own nested document
 
 🔴 **A nested `<iframe src="…">` pointing at your own bundled content cannot
-load, and no manifest change fixes it** — your block document's origin is opaque
-and the static host stamps `frame-ancestors` + `X-Frame-Options` on every path
-it serves. The full derivation, the dated external browser matrix (an
+load, and no manifest change fixes it** — the static host stamps
+`frame-ancestors` (Civitai's own sites only) + `X-Frame-Options` on every path
+it serves, so a frame whose ancestors include your block's origin, opaque or
+real, is refused. The full derivation, the dated external browser matrix (an
 observation of the platform — nothing in this repo verifies it) and the known
 limits
 live in one place: the header of `@civitai/app-sdk`'s
@@ -3824,7 +3829,7 @@ document you hand it; point it at your block's own root element and the problem
 class disappears.
 
 When a separate document is genuinely required, fetch it and inline it as the
-iframe's `srcdoc` — a `srcdoc` frame inherits your opaque origin and carries no
+iframe's `srcdoc` — a `srcdoc` frame inherits your block's origin and carries no
 response headers, so neither policy applies:
 
 ```tsx

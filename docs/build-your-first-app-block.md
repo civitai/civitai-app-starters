@@ -285,32 +285,33 @@ registered slot, and the **tier-dependent sandbox allowlist** (the canonical say
 the unverified tier allows only `allow-scripts` and `allow-forms`; other tokens
 pass locally and may be refused at review).
 
-### The sandbox makes your origin opaque — design single-document
+### Your frame's origin — design single-document
 
-The sandbox above withholds `allow-same-origin`, so **your block document's
-origin is opaque**: `window.origin` is the string `"null"`. That is the intended
-isolation, and one consequence catches game- and engine-shaped apps late:
+You can't declare `allow-same-origin` in the manifest; Civitai decides it. A
+published block is framed at its own origin, `https://<blockId>.civit.ai`, at
+its version path `/v/<sha>/`, so web storage works there, scoped to the app (see
+[Frame origin and browser storage](https://developer.civitai.com/apps/guide/concepts#frame-origin)).
+Some frames stay **opaque** (`window.origin` is the string `"null"`): the frame
+a moderator reviews your block in, and a block that declares an
+`apps:storage:shared:*` scope. Either way, one consequence catches game- and
+engine-shaped apps late:
 
 > 🔴 **A nested `<iframe src="…">` pointing at your own bundled content cannot
 > load.** Not with a relative path, not root-absolute, not fully absolute, and
 > **no manifest change fixes it.**
 
-Two policies combine:
-
-1. Your origin is opaque, because `allow-same-origin` is refused at
-   `civitai app validate` time outside the internal trust tier.
-2. Every path served from `https://<blockId>.civit.ai/` — `.html`, `.js`,
-   `.wasm`, archive files, all of it — carries
-   `Content-Security-Policy: frame-ancestors …` and
-   `X-Frame-Options: SAMEORIGIN`. Both are stamped at the platform edge, not by
-   your own server, so your build cannot override them.
+Every path served from `https://<blockId>.civit.ai/` — `.html`, `.js`, `.wasm`,
+archive files, all of it — carries `Content-Security-Policy: frame-ancestors …`
+and `X-Frame-Options: SAMEORIGIN`. Both are stamped at the platform edge, not by
+your own server, so your build cannot override them.
 
 `frame-ancestors` is checked against **every** ancestor of the framed document,
-and an opaque origin matches **no** source list — `frame-ancestors *` included,
-because the ancestor origin serializes to the string `"null"`, which fails the
-URL parse the check performs and returns *Blocked* before any matching happens.
-So widening the allowlist is not the fix, and `X-Frame-Options: SAMEORIGIN`
-would block it a second time anyway.
+and the list names Civitai's own sites, not your block's origin, so your block
+as an ancestor fails it. In an opaque frame it fails regardless: an opaque
+origin matches **no** source list — `frame-ancestors *` included, because the
+ancestor origin serializes to the string `"null"`, which fails the URL parse the
+check performs and returns *Blocked* before any matching happens.
+`X-Frame-Options: SAMEORIGIN` would block it a second time anyway.
 
 **Prefer a single-document design.** An engine build — Defold, Unity WebGL,
 Phaser — is a `<canvas>` plus a JS loader, and those loaders normally mount
@@ -320,7 +321,7 @@ along with a frame boundary you would otherwise have to postMessage across.
 
 **When a separate document is genuinely required** (a third-party viewer that
 insists on owning `document`, a build you cannot alter), fetch the document and
-inline it as the iframe's `srcdoc`. A `srcdoc` frame inherits your opaque origin
+inline it as the iframe's `srcdoc`. A `srcdoc` frame inherits your block's origin
 and carries no response headers of its own, so neither policy applies. The SDK
 ships the fetch-plus-rewrite:
 

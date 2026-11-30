@@ -1147,8 +1147,8 @@ const imageIds = await app.host.publishGenerationOutputs(
 ```
 
 🔴 **Outputs are named by index, never by url.** The host re-derives that this
-viewer and this app own the workflow and resolves the urls itself — a frame at
-an opaque origin naming its own blob to publish would be a different feature
+viewer and this app own the workflow and resolves the urls itself — a frame
+naming its own blob to publish would be a different feature
 entirely. Omit `imageIndexes` to publish every output; an unusable list is
 refused here rather than sent, because the host reads one it cannot parse as
 *publish everything*.
@@ -1370,10 +1370,15 @@ overrides, a cursor it ignores, a read that never settles). Copy it if it helps.
 
 ## Web storage in a block
 
-A block is framed at an **opaque origin**: civitai's `intersectSandbox` adds
-`allow-same-origin` only for the `internal` and `verified` trust tiers, and in
-v1 every approved block is `unverified`. There, `localStorage` and
-`sessionStorage` do not merely come back empty — *reading the property throws*:
+A published block is framed at its own origin, `https://<blockId>.civit.ai`
+(at its version path, `/v/<sha>/`), where web storage works normally, scoped to
+the app
+([Frame origin and browser storage](https://developer.civitai.com/apps/guide/concepts#frame-origin)).
+Some frames are still at an **opaque origin**: civitai's `intersectSandbox`
+withholds `allow-same-origin` from an `unverified` block that declares an
+`apps:storage:shared:*` scope, and from the frame a moderator reviews a block
+in. There, `localStorage` and `sessionStorage` do not merely come back empty —
+*reading the property throws*:
 
 ```
 SecurityError: Failed to read the 'localStorage' property from 'Window':
@@ -1425,8 +1430,8 @@ Two things about that line:
 
 ### Two things "inert where storage works" hides
 
-Both only ever happen at a **real** origin — neither can occur in the block
-sandbox this subpath exists for.
+Both only ever happen at a **real** origin, which is where a published block
+now runs — neither can occur in the opaque frames this subpath exists for.
 
 - **It writes a probe key.** Classifying a store means a real round trip, so at
   import each of `localStorage` and `sessionStorage` gets one
@@ -1440,17 +1445,18 @@ sandbox this subpath exists for.
   store as unusable, and the repair swaps in the in-memory fallback, seeded
   first from every entry it could still read. Nothing readable is lost, but the
   store stops persisting: writes after that point are session-scoped and gone
-  on reload. In a block that is the honest semantic regardless. In an app at a
-  real origin with a full `localStorage`, it is a downgrade from persistent to
-  session-scoped that you opted into by importing this subpath.
+  on reload. At a real origin with a full `localStorage` (a published block's
+  included), it is a downgrade from persistent to session-scoped that you opted
+  into by importing this subpath.
 
 A block built on `@civitai/app-sdk/blocks` already gets this: that entry imports
 its own copy (`@civitai/app-sdk/safe-storage`). A block that has finished porting
 to `@civitai/sdk` imports neither, which is why this line exists.
 
 The fallback is session-scoped — nothing survives a reload, which is the honest
-semantic at an opaque origin, since there is no origin to persist against. Treat
-web storage in a block as a cache, never a source of truth. The durable
+semantic at an opaque origin, since there is no origin to persist against. Even
+at a real origin browsers may evict it, so treat web storage in a block as a
+cache, never a source of truth. The durable
 per-viewer store is a `private` [document-storage](#document-storage) collection.
 
 ## Checks

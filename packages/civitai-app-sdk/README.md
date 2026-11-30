@@ -541,10 +541,15 @@ this plugin is the only way the manifest reaches `@civitai/sdk`.
 
 ### Web storage in a block (`@civitai/app-sdk/safe-storage`)
 
-Block iframes are sandboxed **without `allow-same-origin`**, so the document has
-an *opaque origin*. There is no origin to key web storage against, and the
-platform doesn't hand back an empty store — merely **reading** the property
-throws:
+A published block is framed at its own origin, `https://<blockId>.civit.ai`
+(at its version path, `/v/<sha>/`), where web storage, IndexedDB and the rest
+work normally, scoped to the app
+([Frame origin and browser storage](https://developer.civitai.com/apps/guide/concepts#frame-origin)).
+Some frames are still sandboxed **without `allow-same-origin`**: a block that
+declares an `apps:storage:shared:*` scope, and the frame a moderator reviews a
+block in. There the document has an *opaque origin* (`self.origin === 'null'`),
+there is no origin to key web storage against, and the platform doesn't hand
+back an empty store — merely **reading** the property throws:
 
 ```
 SecurityError: Failed to read the 'localStorage' property from 'Window':
@@ -583,7 +588,8 @@ round-trip probe shows they're unusable. Rules:
   revoked `Proxy` or a throwing getter sitting on `localStorage` is classified,
   not propagated.
 - The fallback is **session-scoped** — nothing survives a reload. That's the
-  honest semantic at an opaque origin. Treat storage as a cache; use the
+  honest semantic at an opaque origin. Even at a real origin, treat storage as a
+  cache (browsers may evict it); use the
   document store (`app.storage.collection(name)` in `@civitai/sdk`) for anything
   durable.
 
@@ -612,9 +618,10 @@ if you want the standalone `Storage` work-alike.
 ### Nested documents
 
 🔴 **A nested `<iframe src="…">` pointing at your own bundled content cannot
-load, and no manifest change fixes it** — your block's origin is opaque and the
-static host stamps `frame-ancestors` + `X-Frame-Options` on every path it
-serves. The full derivation, the dated external browser matrix (an
+load, and no manifest change fixes it** — the static host stamps
+`frame-ancestors` (Civitai's own sites only) + `X-Frame-Options` on every path
+it serves, so a frame whose ancestors include your block's origin, opaque or
+real, is refused. The full derivation, the dated external browser matrix (an
 observation of the platform — nothing in this repo verifies it) and the known
 limits
 are in one place: the header of
@@ -625,7 +632,7 @@ Phaser) is a `<canvas>` plus a JS loader that normally mounts straight into the
 document you hand it, which avoids the whole problem class.
 
 When a separate document is genuinely required, fetch it and inline it as the
-iframe's `srcdoc` — that frame inherits your opaque origin and carries no
+iframe's `srcdoc` — that frame inherits your block's origin and carries no
 response headers of its own:
 
 ```ts
