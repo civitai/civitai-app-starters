@@ -78,9 +78,9 @@ export interface StorageDocument<T extends object = Record<string, unknown>> {
   createdAt: Date;
   updatedAt: Date;
   author: DocumentAuthor;
-  // No `counters`, `marks` or `viewer` (removed in 0.33): civitai.com still sends the first
-  // two as `{}` and `viewer` as `{ marks: [] }` / `null` for older SDKs, and this client
-  // ignores them, as it ignores every field it does not name.
+  // No `counters`, `marks` or `viewer` (removed in 0.33). civitai.com stopped sending them in
+  // civitai/civitai#11001; a server that still sends them is fine, as this client ignores
+  // every field it does not name.
 }
 
 /** A `time` index filters by an ISO-8601 string or epoch milliseconds; a `Date` is sent as ISO. */

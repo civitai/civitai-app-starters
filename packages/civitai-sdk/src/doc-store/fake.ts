@@ -85,10 +85,11 @@ import {
  * but nothing serves them: `PATCH /:c/:key` is 405, `/:c/:key/counters/:name`,
  * `/:c/:key/marks/:name` and `_publish` / `_unpublish` are 404 `not_found`, a list refuses
  * `markedBy` / `mark` and `sort=counter:…` / `mark:…`, and a `write: "none"` collection is
- * read-only (403 `write_policy` on every create, put and delete). A document still carries
- * `counters: {}`, `marks: {}` and `viewer`, and `info()` reports `marksAndCountersPerMinute: 0`,
- * as the server still sends them for older SDKs; `info()` declarations carry no `counters` or
- * `marks` (civitai/civitai#10590).
+ * read-only (403 `write_policy` on every create, put and delete). A document carries no
+ * `counters`, `marks` or `viewer` (civitai/civitai#11001; SDKs before 0.33 cannot parse it, so
+ * the platform refuses a storage app built on one), `info()` declarations carry no `counters`
+ * or `marks` (civitai/civitai#10590), and `info()` still reports `marksAndCountersPerMinute: 0`,
+ * as the server does.
  *
  * DIFFERS ON PURPOSE: civitai.com still answers `PUT /:c/:key/marks/report` as a report (and its
  * `DELETE` 400), an alias kept only for apps already built on SDKs before 0.30. No SDK from 0.33
@@ -1069,10 +1070,6 @@ export function createFakeStorage(options: FakeStorageOptions): FakeStorage {
       createdAt: new Date(d.createdAt).toISOString(),
       updatedAt: new Date(d.updatedAt).toISOString(),
       author,
-      // SDK compatibility, not data (the server's `presentDocs`): always empty.
-      counters: {},
-      marks: {},
-      viewer: ctx.uid === null ? null : { marks: [] },
     };
   }
 
