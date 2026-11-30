@@ -244,8 +244,8 @@ const { limits, usage } = await app.storage.info();
   `createdAt`/`updatedAt` are `Date`s. `author` is `{ kind: 'user', isViewer,
   username? }` (the username only in a `showAuthor` collection), `{ kind: 'counter' }`
   for an old document a removed counter created, or `{ kind: 'app' }` — never a numeric
-  user id. Any other field the server sends is not read (civitai.com still sends an
-  empty `counters`, `marks` and `viewer` for SDKs before 0.33).
+  user id. Any other field the server sends is not read (civitai.com sent an empty
+  `counters`, `marks` and `viewer` until civitai/civitai#11001; it sends none now).
 - **No counters, marks or server-side publish** (removed in 0.33, as civitai.com removed
   them): keep each viewer's vote, like or entry in a viewer-keyed collection
   (`getMine`/`putMine`/`deleteMine`) and count by listing with `keyPrefix`; there is no

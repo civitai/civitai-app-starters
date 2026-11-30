@@ -371,24 +371,6 @@ async function sendViaClient(fake: FakeStorage, caller: FakeStorageCaller, op: E
   }
 }
 
-/**
- * The removed tally fields a document still carries on the wire (sent empty for SDKs before 0.33):
- * `counters: {}`, `marks: {}` and `viewer` (`{ marks: [] }` or `null`). The raw pass pins them as
- * the contract states them (`viewer` may be the `$null` matcher); the client drops them, so in the client pass they are expected ABSENT
- * (`$absent`, which the matcher checks). Recognised by their document shape, so `info`'s
- * declarations (whose `counters`/`marks` the contract states as `$absent`) and `usage.viewer` (`{ bytes, docs }`) are untouched.
- */
-const isRemovedDocField = (k: string, v: unknown) =>
-  ((k === 'counters' || k === 'marks') && !!v && typeof v === 'object' && !Array.isArray(v)) ||
-  (k === 'viewer' && (v === null || v === '$null' || (!!v && typeof v === 'object' && 'marks' in v)));
-function asClientReads(expected: unknown): unknown {
-  if (Array.isArray(expected)) return expected.map(asClientReads);
-  if (!expected || typeof expected !== 'object') return expected;
-  return Object.fromEntries(
-    Object.entries(expected).map(([k, v]) => [k, isRemovedDocField(k, v) ? '$absent' : asClientReads(v)]),
-  );
-}
-
 async function runCase(c: Case, mode: Mode) {
   const fakes = fakesFor(c);
   const vars: Vars = {};
@@ -418,7 +400,9 @@ async function runCase(c: Case, mode: Mode) {
         matches((observed.body as { code?: unknown })?.code, step.expect.code, '$.code', vars, errors);
       }
       if (step.expect.body !== undefined) {
-        matches(observed.body, mode === 'client' && 'run' in op ? asClientReads(step.expect.body) : step.expect.body, '$', vars, errors);
+        // A document's `counters`, `marks` and `viewer` are `$absent` in the contract
+        // (civitai/civitai#11001), so both passes read the same expectation.
+        matches(observed.body, step.expect.body, '$', vars, errors);
       }
       expect(errors, where).toEqual([]);
       assertNoUserId(observed.body, where);

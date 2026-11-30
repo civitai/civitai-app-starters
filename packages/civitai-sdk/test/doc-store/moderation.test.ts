@@ -250,9 +250,10 @@ describe('fake: the report API', () => {
     // Three reports moved nothing a reader sees: no count, no version, no data.
     expect([after?.version, after?.data]).toEqual([1, { t: 'x' }]);
     expect(before?.version).toBe(1);
-    // On the wire too: the compatibility fields stay empty.
+    // On the wire too: the reply is the document and nothing else (no `counters`, `marks` or
+    // `viewer` since civitai/civitai#11001), so no field can carry a count.
     const wire = fake.calls.at(-1)!.response as Record<string, unknown>;
-    expect([wire.counters, wire.marks, wire.viewer]).toEqual([{}, {}, { marks: [] }]);
+    expect(Object.keys(wire).sort()).toEqual(['author', 'createdAt', 'data', 'key', 'updatedAt', 'version']);
   });
 
   it('a viewer-keyed document is reportable', async () => {

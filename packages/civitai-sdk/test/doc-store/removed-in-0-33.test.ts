@@ -168,14 +168,14 @@ describe('removed names are not exported', () => {
   });
 });
 
-describe('reading today\'s server: the leftover tally fields are ignored', () => {
+describe('the removed tally fields are ignored, whether a server sends them or not', () => {
   const at = '2026-11-25T12:00:00.000Z';
   const doc = { key: 'p1', data: { t: 1 }, version: 2, createdAt: at, updatedAt: at, author: { kind: 'user', isViewer: true } };
 
   it.each([
-    ['as civitai.com sends them today (empty)', { counters: {}, marks: {}, viewer: { marks: [] } }],
+    ['as civitai.com sent them before #11001 (empty)', { counters: {}, marks: {}, viewer: { marks: [] } }],
     ['as an anonymous reader gets them', { counters: {}, marks: {}, viewer: null }],
-    ['not at all (a later server)', {}],
+    ['not at all (civitai.com from #11001)', {}],
     ['malformed (they are not read)', { counters: 'x', marks: [1], viewer: 7 }],
   ])('a document %s parses, without them', async (_how, leftovers) => {
     const { fetch } = fakeFetch([() => json(200, { ...doc, ...leftovers })]);
@@ -224,14 +224,22 @@ describe('the fake answers the removed routes as civitai.com does', () => {
     expect(await raw(method, path, opts)).toEqual([status, code]);
   });
 
-  it('a report goes through app.moderation; a write: none collection is read-only; documents carry the empty compatibility fields and info declarations carry none', async () => {
+  it('a report goes through app.moderation; a write: none collection is read-only; neither documents nor info declarations carry counters or marks', async () => {
     const fake = createFakeStorage({ manifest: MANIFEST, reports: true });
     const posts = fake.storage.collection('posts');
     await posts.put('p1', { t: 1 });
     await expect(fake.moderation.report({ collection: 'posts', key: 'p1' })).resolves.toEqual({ reported: true });
     await expect(fake.storage.collection('plays').put('m', {})).rejects.toMatchObject({ status: 403, code: 'write_policy' });
+    // A document reply carries no `counters`, `marks` or `viewer`, signed in, anonymous or listed
+    // (civitai/civitai#11001): the whole key set, so a re-added field of any name fails here.
+    const DOC_KEYS = ['author', 'createdAt', 'data', 'key', 'updatedAt', 'version'];
     await posts.get('p1');
-    expect(fake.calls.at(-1)!.response).toMatchObject({ counters: {}, marks: {}, viewer: { marks: [] } });
+    expect(Object.keys(fake.calls.at(-1)!.response as object).sort()).toEqual(DOC_KEYS);
+    await fake.as({ viewer: null }).storage.collection('posts').get('p1');
+    expect(Object.keys(fake.calls.at(-1)!.response as object).sort()).toEqual(DOC_KEYS);
+    await posts.list();
+    const listed = (fake.calls.at(-1)!.response as { items: object[] }).items;
+    expect(listed.map((d) => Object.keys(d).sort())).toEqual([DOC_KEYS]);
     await fake.storage.info();
     const infoReply = fake.calls.at(-1)!.response as {
       collections: Record<string, Record<string, unknown>>;
