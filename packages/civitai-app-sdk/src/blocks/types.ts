@@ -2806,8 +2806,10 @@ export interface BlockWorkflowSnapshot {
    * viewer-confirmable `stepQuote` instead.
    *
    * A page app's per-call budget comes from its manifest's
-   * `page.buzzBudgetPerGen`: declare it high enough to cover the largest single
-   * job the app submits.
+   * `page.buzzBudgetPerGen`, clamped to the platform cap (5,000): declare it
+   * well above the largest single job the app submits. A step above that cap,
+   * or a `kind: 'workflow'` above its per-call limit, cannot run from an app
+   * whatever the manifest declares.
    */
   overBudget?: true;
   /**

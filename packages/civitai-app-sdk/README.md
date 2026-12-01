@@ -369,8 +369,9 @@ whose submit is certain to be refused for budget (`insufficient buzz budget`) ca
 per-call budget for a step, the whole-workflow ceiling for a workflow). It is still a priced
 estimate; show it beside the price and do not offer to spend. The fields are omitted when the job
 fits, when a `stepQuote` applies, and on hosts that predate civitai/civitai#10971. A page app's
-per-call budget comes from its manifest's `page.buzzBudgetPerGen`: declare it high enough for the
-largest single job the app submits.
+per-call budget comes from its manifest's `page.buzzBudgetPerGen`, clamped to the platform cap
+(5,000): declare it well above the largest single job the app submits. A step above that cap, or a
+`kind: 'workflow'` above its per-call limit, cannot run from an app whatever the manifest declares.
 
 **3D outputs.** A step that produces 3D models (`polyGen`) still lists every model url in
 `snapshot.imageUrls`; `snapshot.model3dOutputs` (and the same field on an `AppWorkflow` row)
