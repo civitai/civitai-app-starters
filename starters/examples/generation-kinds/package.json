@@ -32,8 +32,8 @@
     }
   },
   "dependencies": {
-    "@civitai/app-sdk": "^0.99.0",
-    "@civitai/blocks-react": "^0.89.2",
+    "@civitai/app-sdk": "^0.99.1",
+    "@civitai/blocks-react": "^0.89.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
