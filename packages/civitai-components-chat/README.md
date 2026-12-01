@@ -588,6 +588,35 @@ function sendWhenReady(text: string): void {
 }
 ```
 
+### The latest reply
+
+`chat.replying` is `true` while a reply is running in the open chat: from the moment it starts until
+it ended (finished, stopped or failed). It is `false` before the chat has started, and in a chat the
+viewer opened while a reply they left elsewhere is still ending.
+
+`reply-change` fires with `{ chatId, running, text }` (type `ReplyChangeDetail`; it bubbles and is
+composed), once per change: as a reply starts (`running: true`), as it ends (`running: false`), when
+the open chat changes (a new chat, one opened from the list or by `conversation-id`), and when the
+latest reply's words change while none runs (with `runner="remote"`, a read-back of the chat that
+lands after its reply ended). `chatId` is the chat open now, as `chat.chatId` reads; `running` is `chat.replying`.
+`text` is the words of that chat's latest reply as the chat holds them when the event fires, as
+written (markdown source), joined by a blank line where tool calls came between them; `''` when the
+chat has no reply yet or its latest reply has no words. As a reply starts that is what it has so
+far (`''` for a new reply); as it ends it is its final words. It does not fire for each word while a
+reply runs. A reply that finished is the event with `running: false` after one with `running: true`
+for the same `chatId`.
+
+```ts
+// A collapsed chat bar: one line of the latest reply, "replying…", and a dot when a reply finishes.
+let last: ReplyChangeDetail | undefined;
+chat.addEventListener('reply-change', (e) => {
+  const reply = e.detail;
+  bar.status = reply.running ? 'replying…' : reply.text.split('\n').find((line) => line.trim()) ?? '';
+  if (!reply.running && last?.running && last.chatId === reply.chatId && bar.collapsed) bar.unread = true;
+  last = reply;
+});
+```
+
 ### A message that waits
 
 A page that must get something ready before a message can go keeps it back from its `before-send`
