@@ -600,7 +600,8 @@ the open chat changes (a new chat, one opened from the list or by `conversation-
 latest reply's words change while none runs (with `runner="remote"`, a read-back of the chat that
 lands after its reply ended). `chatId` is the chat open now, as `chat.chatId` reads; `running` is `chat.replying`.
 `text` is the words of that chat's latest reply as the chat holds them when the event fires, as
-written (markdown source), joined by a blank line where tool calls came between them; `''` when the
+written (markdown source): each piece of text it holds (split by tool calls and steps) joined by a
+blank line; `''` when the
 chat has no reply yet or its latest reply has no words. As a reply starts that is what it has so
 far (`''` for a new reply); as it ends it is its final words. It does not fire for each word while a
 reply runs. A reply that finished is the event with `running: false` after one with `running: true`

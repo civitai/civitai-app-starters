@@ -67,9 +67,10 @@ export interface ChatChangeDetail {
 /**
  * `reply-change`'s detail: the open chat's latest reply. `chatId`: the chat open now (`null` while
  * none is), as `chatId` reads. `running`: a reply is running in that chat (`replying`). `text`: the
- * words of that chat's latest reply as the chat holds them when the event fires, joined by a blank
- * line where tool calls came between them, as written (markdown source); `''` when the chat has no
- * reply yet, or its latest reply has no words. So as a reply starts `text` is what it has so far:
+ * words of that chat's latest reply as the chat holds them when the event fires, as written (markdown
+ * source): each piece of text it holds (split by tool calls and steps) joined by a blank line; `''`
+ * when the chat has no reply yet, or its latest reply has no words. So as a reply starts `text` is
+ * what it has so far:
  * `''` for a new reply, the words kept for one asked again (Retry) that carries on. As it ends
  * (finished, stopped or failed) `text` is its final words. A reply that finished is the event with
  * `running: false` after one with `running: true` for the same `chatId`.
@@ -768,7 +769,13 @@ export class CivitaiChat extends LitElement {
   // `backend` while its session starts), so this sees every change.
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
-    // First: a message that waited and can go now holds the chat again ("Sending…") before
+    // A reply starting or ending, the open chat changing, and its latest reply's words changing each
+    // re-render the chat, so this sees every change. Here, not on the store's own event: a message is
+    // added to the chat in the same moment its reply starts, so the chat is never announced holding a
+    // new message with no reply running. Before a waiting message goes: a reply that just ended is
+    // announced as ended before the next one starts in the same moment.
+    this.#announceReply();
+    // Then: a message that waited and can go now holds the chat again ("Sending…") before
     // `can-send-change` would say it can send.
     this.#checkQueued();
     // A read again kept while the chat held: made now that nothing does.
@@ -778,11 +785,6 @@ export class CivitaiChat extends LitElement {
       this.#recheckPending = undefined;
       void this.#recheck(force);
     }
-    // A reply starting or ending, the open chat changing, and its latest reply's words changing each
-    // re-render the chat, so this sees every change. Here, not on the store's own event: a message is
-    // added to the chat in the same moment its reply starts, so the chat is never announced holding a
-    // new message with no reply running.
-    this.#announceReply();
     const canSend = this.canSend;
     if (canSend === this.#announcedCanSend) return;
     this.#announcedCanSend = canSend;
