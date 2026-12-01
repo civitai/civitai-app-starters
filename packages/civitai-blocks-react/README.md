@@ -402,6 +402,24 @@ if (priced) {
 }
 ```
 
+**Paid jobs: price, finishing, retries.**
+
+- Show the estimate's `cost.total` as the price (a quote, not a guaranteed
+  maximum). `maxBuzz` on a `kind: 'step'` body is the least the host
+  reserves, not a maximum (the host reserves `max(maxBuzz, quote)`): never
+  show it as "up to N Buzz" or rely on it to cap spend. The limit is
+  `page.buzzBudgetPerGen`; an estimate over it carries `overBudget: true`,
+  unless it carries a `stepQuote` the viewer can confirm (`useRunConfirmedStep`).
+  A missing `overBudget` is not a promise the job fits.
+- A finished job whose output waits for its rating can read `'processing'` for
+  a few minutes, with `ratingPending: true` on the snapshot. Until the status
+  is final, show "Finishing…" (not an error or a retry), keep Generate disabled
+  and never submit again. Once it is final, show any output still
+  `{ pending: true }` as being checked and enable Generate again.
+- One `idempotencyKey` per thing the viewer asked for, passed to `submit` and
+  reused on every retry of it: a new key is a new paid job. On load, check
+  `useAppWorkflows()` for a job still running before offering to submit again.
+
 **Status semantics** (gotcha #8/#9/#10):
 
 - `status === 'confirming'` is **IDLE** (estimate landed, user reviewing the

@@ -608,8 +608,10 @@ export type WorkflowBodyStep = {
  *  - **`repeat` is refused on this arm**, outright: a `repeat` may only
  *    iterate an array in a body's own `arguments`, and this arm has none. Use
  *    a `kind: 'workflow'` body ({@link WorkflowBodyWorkflow}) to repeat a step.
- *  - `maxBuzz` is the app's spend knob, and the host's quote can raise the
- *    reservation above it — see its own note below.
+ *  - `maxBuzz` is NOT a spend ceiling: it is the least the host reserves,
+ *    and the host's quote can raise the reservation, and the charge, above it.
+ *    The limit is the token's per-call budget (`page.buzzBudgetPerGen`), which
+ *    an estimate's `overBudget` reports — see `maxBuzz`'s own note below.
  *
  * @example A pass-through body for an orchestrator step the registry does not
  * carry. Note there is no `step` key.
