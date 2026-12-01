@@ -1978,7 +1978,10 @@ path. It is the training run's confirm applied to any pass-through `$type`
 3. **Watch** — `useBuzzWorkflow().watch(snapshot.workflowId)`, as for any job.
 
 No `stepQuote` on the estimate means the ordinary rules apply: submit it if it
-fits the budget, and otherwise it cannot run from an app. Change nothing in the
+fits the budget, and otherwise it cannot run from an app. An estimate that will
+not fit says so: it carries `overBudget: true` and `budget` (the limit its submit
+compares `cost.total` with), on a host carrying civitai/civitai#10971 — show that
+beside the price instead of a Spend button. Change nothing in the
 body between the estimate and the run — the server checks it against the quoted
 one.
 

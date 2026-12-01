@@ -2788,6 +2788,37 @@ export interface BlockWorkflowSnapshot {
    */
   stepQuote?: BlockStepQuote;
   /**
+   * `true` on an ESTIMATE whose submit is certain to be refused for budget:
+   * `cost.total` is above {@link BlockWorkflowSnapshot.budget}, the limit the
+   * submit compares it with (or the token has no budget at all), and no
+   * {@link BlockWorkflowSnapshot.stepQuote} applies. The estimate is still a
+   * priced snapshot that resolves; show this beside the price and do not offer
+   * to spend — the submit would refuse the job with `insufficient buzz budget`.
+   *
+   * Set by the pass-through `step` estimate ({@link WorkflowBodyPassThroughStep})
+   * and the `kind: 'workflow'` estimate ({@link WorkflowBodyWorkflow}). OMITTED
+   * when the job fits, on every other kind, and on hosts that predate
+   * civitai/civitai#10971 — so absent means "not known to be over", never a
+   * guarantee the submit passes.
+   *
+   * A batch-estimate cell never carries a `stepQuote`, so a cell can say
+   * `overBudget` for a fixed-price job that a single estimate would return as a
+   * viewer-confirmable `stepQuote` instead.
+   *
+   * A page app's per-call budget comes from its manifest's
+   * `page.buzzBudgetPerGen`: declare it high enough to cover the largest single
+   * job the app submits.
+   */
+  overBudget?: true;
+  /**
+   * The limit {@link BlockWorkflowSnapshot.overBudget} was judged against, as
+   * the submit's gate computes it: the token's per-call budget for a
+   * pass-through `step`, and the whole-workflow ceiling (per-call budget ×
+   * steps, bounded) for `kind: 'workflow'`. `0` when the token has no budget.
+   * Present only with `overBudget`.
+   */
+  budget?: number;
+  /**
    * What each 3D model in {@link BlockWorkflowSnapshot.imageUrls} IS — one label
    * per model a pass-through step produced (e.g. `polyGen`).
    *
