@@ -970,21 +970,21 @@ server text — log it and show your own copy.
 ### Paid jobs: price, finishing, retries
 
 - **Price.** Show the estimate's `cost.total` (`estimatedCost(estimate)`) as the
-  price. `maxBuzz` on a `kind: 'step'` body is the least the host reserves,
-  not a maximum: the host reserves `max(maxBuzz, quote)`, so a job can be
-  charged well above it. Never show it as "up to N Buzz" or rely on it to cap
-  spend. The limit is the app's per-generation budget
-  (`page.buzzBudgetPerGen`); an estimate over it carries `overBudget: true`,
-  and its submit is refused.
+  price; it is a quote, not a guaranteed maximum. `maxBuzz` on a
+  `kind: 'step'` body is the least the host reserves, not a maximum: the host
+  reserves `max(maxBuzz, quote)`, so a job can be charged well above it. Never
+  show it as "up to N Buzz" or rely on it to cap spend. The limit is the app's
+  per-generation budget (`page.buzzBudgetPerGen`); an estimate over it carries
+  `overBudget: true`, and its submit comes back `failed`.
 - **Finishing.** A finished job whose output waits for its rating can read
   `'processing'` for a few minutes, and its snapshot carries
   `ratingPending: true`. While a job runs, or `ratingPending` is set, show
   "Finishing…" — not an error, not a retry — keep the button that started it
   disabled, and never submit it again.
-- **Retries.** Mint one `idempotencyKey` per press of the button and send the
-  same key on every retry of that press (below); a new key is a new paid job.
-  When the app loads, look for a job still running or just finished with
-  `app.workflows.list()` before offering to submit again.
+- **Retries.** One `idempotencyKey` per thing the viewer asked for, reused on
+  every retry of it ([below](#the-idempotency-key)). When the app loads, look
+  for a job still running or just finished with `app.workflows.list()` before
+  offering to submit again.
 
 ### The idempotency key
 
