@@ -6,6 +6,7 @@ import { keyed } from 'lit/directives/keyed.js';
 
 import type { AgentErrorDetail, AgentRetryDetail } from '../agent/agent.js';
 import type { LiveTurn } from '../agent/core.js';
+import { partsFromMessages, type TurnPart } from '../agent/parts.js';
 import { backendModels, type ChatBackend, type ChatStoreBackend } from '../backend.js';
 import { usableModels, type ChatModelEntry } from '../agent/model-list.js';
 import { takeResume } from '../auth/resume.js';
@@ -61,6 +62,30 @@ export type ChatLayout = 'auto' | 'compact' | 'wide';
 export interface ChatChangeDetail {
   chatId: string | null;
   saved: boolean;
+}
+
+/**
+ * `reply-change`'s detail: the open chat's latest reply. `chatId`: the chat open now (`null` while
+ * none is), as `chatId` reads. `running`: a reply is running in that chat (`replying`). `text`: the
+ * words of that chat's latest reply as the chat holds them when the event fires, as written (markdown
+ * source): each piece of text it holds (split by tool calls and steps) joined by a blank line; `''`
+ * when the chat has no reply yet, or its latest reply has no words. So as a reply starts `text` is
+ * what it has so far:
+ * `''` for a new reply, the words kept for one asked again (Retry) that carries on. As it ends
+ * (finished, stopped or failed) `text` is its final words. A reply that finished is the event with
+ * `running: false` after one with `running: true` for the same `chatId`.
+ */
+export interface ReplyChangeDetail {
+  chatId: string | null;
+  running: boolean;
+  text: string;
+}
+
+/** The words among a reply's parts, as `reply-change`'s `text` gives them. */
+function replyText(parts: TurnPart[]): string {
+  return parts
+    .flatMap((part) => (part.kind === 'text' && part.text.trim() !== '' ? [part.text] : []))
+    .join('\n\n');
 }
 
 /**
@@ -411,6 +436,14 @@ export class CivitaiChat extends LitElement {
   #leaving?: string;
   /** What `can-send-change` last said, so each change is announced once. */
   #announcedCanSend = false;
+  /** What `reply-change` last said, so each change is announced once. */
+  #announcedReply: ReplyChangeDetail = { chatId: null, running: false, text: '' };
+  /**
+   * The chat the agent's running reply started in, taken the first time the chat renders it running: a
+   * reply the viewer left (a new chat, another opened) may still be ending, and is not a reply running
+   * in the chat open now.
+   */
+  #replyIn?: { agent: ChatSession['agent']; chatId: string | null };
   /** What the session now open was started for; differs from `#startedWith` while a new one starts. */
   #sessionFor?: AppClient | ChatBackend | ChatStoreBackend;
   /**
@@ -736,7 +769,13 @@ export class CivitaiChat extends LitElement {
   // `backend` while its session starts), so this sees every change.
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
-    // First: a message that waited and can go now holds the chat again ("Sending…") before
+    // A reply starting or ending, the open chat changing, and its latest reply's words changing each
+    // re-render the chat, so this sees every change. Here, not on the store's own event: a message is
+    // added to the chat in the same moment its reply starts, so the chat is never announced holding a
+    // new message with no reply running. Before a waiting message goes: a reply that just ended is
+    // announced as ended before the next one starts in the same moment.
+    this.#announceReply();
+    // Then: a message that waited and can go now holds the chat again ("Sending…") before
     // `can-send-change` would say it can send.
     this.#checkQueued();
     // A read again kept while the chat held: made now that nothing does.
@@ -841,6 +880,48 @@ export class CivitaiChat extends LitElement {
    */
   get chatId(): string | null {
     return this.#session?.store.current?.id ?? null;
+  }
+
+  /**
+   * Whether a reply is running in the open chat: from the moment it starts until it ended (finished,
+   * stopped or failed). False before the chat has started, and in a chat the viewer opened while a
+   * reply they left elsewhere still ends. `reply-change` fires each time this changes.
+   */
+  get replying(): boolean {
+    return this.#replyNow().running;
+  }
+
+  /** `reply-change`'s detail as it reads now. */
+  #replyNow(): ReplyChangeDetail {
+    const session = this.#session;
+    const chatId = this.chatId;
+    if (!session) return { chatId, running: false, text: '' };
+    const { agent } = session;
+    const startedIn = this.#replyIn?.agent === agent ? this.#replyIn.chatId : chatId;
+    const running = agent.running && startedIn === chatId;
+    const turn = session.store.current?.turns.at(-1);
+    if (!turn) return { chatId, running, text: '' };
+    // While the reply runs here its words so far are the live ones; otherwise what the turn holds.
+    const live = agent.live;
+    const parts = running && live?.seq === turn.seq ? live.parts : partsFromMessages(turn.assistant.messages);
+    return { chatId, running, text: replyText(parts) };
+  }
+
+  /**
+   * Fires `reply-change` when the open chat, or whether a reply runs in it, changed, or (while none
+   * runs) its latest reply's words did. Not for each word while a reply runs.
+   */
+  #announceReply(): void {
+    const session = this.#session;
+    if (!session?.agent.running) this.#replyIn = undefined;
+    else if (this.#replyIn?.agent !== session.agent) this.#replyIn = { agent: session.agent, chatId: this.chatId };
+    const next = this.#replyNow();
+    // As `chat-change`: the moment with no chat open while the open one is deleted is not announced.
+    if (next.chatId === null && this.#leaving) return;
+    const last = this.#announcedReply;
+    if (next.chatId === last.chatId && next.running === last.running && (next.running || next.text === last.text)) return;
+    this.#announcedReply = next;
+    this.dispatchEvent(new CustomEvent<ReplyChangeDetail>('reply-change', { detail: { ...next }, bubbles: true, composed: true }));
   }
 
   /**
