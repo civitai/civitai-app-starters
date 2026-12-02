@@ -3752,21 +3752,30 @@ export type BlockStorageMigrationKeyword =
  *   bytes of JSON. It is the only op that can cover a newly required property.
  * - `rename` covers a declared property removed under `additionalProperties: false`, at `from`.
  * - `remove` covers any breaking change at or under a field the new schema does not require.
+ * - `erase` (civitai/civitai#10932) is a `remove` whose stored values are also deleted: it covers
+ *   what `remove` covers and runs as `remove` does, and 30 days after the version is approved the
+ *   platform deletes the field from the production documents still stored as they were written
+ *   before that approval (a document it cannot place exactly is left as it was and reported).
+ *   For a field whose values must not be kept. In a limited rollout: civitai.com refuses ANY
+ *   `erase` at submit and approve unless the platform has enabled erase for the app (always on
+ *   an app's first version); `remove` covers the same changes and keeps the values unserved.
  * - `acknowledge` covers exactly the one breaking change whose pointer EQUALS `path` (never a
  *   prefix) with that `keyword`, and changes nothing: documents that violate it are refused on
  *   their next write until reshaped. Its `path` may be `""` (the document root) and may use the
  *   segment `*` for a change inside `items` or an `additionalProperties` schema (`"/tags/*"`).
  *
- * The `path` / `from` / `to` of `default`, `rename` and `remove` are JSON Pointers to one field
- * of a document's `data` (`"/meta/title"`): 1 to 15 non-empty segments, `~` written `~0` and `/`
- * written `~1`, no `*` segment. Every op is idempotent, and the fields `default`, `rename` and
- * `remove` touch must be disjoint. Only the ops that cover a breaking change of THIS version run,
- * once, when it is approved; an op that covers nothing is reported at submit and never runs.
+ * The `path` / `from` / `to` of `default`, `rename`, `remove` and `erase` are JSON Pointers to
+ * one field of a document's `data` (`"/meta/title"`): 1 to 15 non-empty segments, `~` written
+ * `~0` and `/` written `~1`, no `*` segment. Every op is idempotent, and the fields `default`,
+ * `rename`, `remove` and `erase` touch must be disjoint. Only the ops that cover a breaking
+ * change of THIS version run, once, when it is approved; an op that covers nothing is reported
+ * at submit and never runs.
  */
 export type BlockStorageMigrationOp =
   | { op: 'default'; path: string; value: unknown }
   | { op: 'rename'; from: string; to: string }
   | { op: 'remove'; path: string }
+  | { op: 'erase'; path: string }
   | { op: 'acknowledge'; path: string; keyword: BlockStorageMigrationKeyword };
 
 /**
@@ -3800,6 +3809,50 @@ export interface BlockStorageCollectionHook {
    */
   sha256: string;
   /** The most milliseconds one call may take: an integer from 1 to 500. Omitted means 50. */
+  timeoutMs?: number;
+}
+
+/**
+ * RESERVED — civitai.com refuses this field until read hooks are enabled, so do
+ * not declare it yet. A collection's read hook: one ES module of the bundle
+ * whose default export `read(input)` shapes what a viewer is served when they
+ * read the collection. A separate key from the write `hook`
+ * ({@link BlockStorageCollectionHook}), with the same shape and the same file
+ * rules. Mirrors the canonical schema's `$defs.storageCollectionReadHook`; this
+ * package adds no read-hook behaviour.
+ *
+ * Not allowed beside `registry` (the registry export is read with no viewer);
+ * the canonical refuses the pair. Allowed with `indexes`, but a read whose
+ * filter or sort uses an index is refused with 400 `not_supported_here`.
+ * Allowed on a viewer-keyed (`keyedBy`) collection.
+ *
+ * Checked by the server, not by the schema: whether `file` is inside
+ * `outputDir`, whether it exists in the bundle with this `sha256`, its size (one
+ * self-contained module with no imports, at most 65536 bytes of UTF-8 text),
+ * and two hooks (write or read) pinning one file with different digests.
+ */
+export interface BlockStorageCollectionReadHook {
+  /**
+   * The read hook's relative path in the submitted bundle, shipped verbatim (a
+   * committed source file, not a build output): `/`-separated segments, each
+   * starting with a letter, digit, `_` or `-` and then letters, digits, `_`, `.`
+   * or `-` (so no `.` or `..` segment, no hidden file, no leading `/`), ending
+   * `.js` or `.mjs`, at most 200 characters, with no `node_modules` segment.
+   * Pattern `^([A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.m?js$`.
+   * Its default export is `read(input)`.
+   */
+  file: string;
+  /**
+   * The SHA-256 of the file's bytes as 64 lowercase hex characters
+   * (`^[0-9a-f]{64}$`). Submit, the git-push path and approve each refuse a
+   * version whose file is missing or does not match it. One file used by several
+   * hooks (write or read) must be pinned with the same digest in each.
+   */
+  sha256: string;
+  /**
+   * The most milliseconds the read hook may take for the WHOLE PAGE of one
+   * read: an integer from 1 to 500. Omitted means 50.
+   */
   timeoutMs?: number;
 }
 
@@ -3854,6 +3907,8 @@ export interface BlockStoragePrivateCollectionDeclaration {
   migrations?: BlockStorageMigrationOp[];
   /** Limited rollout — see {@link BlockStorageSharedCollectionDeclaration.hook}. */
   hook?: BlockStorageCollectionHook;
+  /** RESERVED — see {@link BlockStorageSharedCollectionDeclaration.readHook}. */
+  readHook?: BlockStorageCollectionReadHook;
   /**
    * RESERVED — makes this collection an EXTENSION of another app's collection;
    * see {@link BlockStorageCollectionExtends}. Private collections of kind
@@ -4027,6 +4082,14 @@ export interface BlockStorageSharedCollectionDeclaration {
    * private and shared alike.
    */
   hook?: BlockStorageCollectionHook;
+  /**
+   * RESERVED — civitai.com refuses this field until read hooks are enabled, so
+   * do not declare it yet. A read hook that shapes what a viewer is served when
+   * they read this collection — see {@link BlockStorageCollectionReadHook}.
+   * Allowed on every collection kind, but never beside `registry` (the
+   * canonical refuses the pair).
+   */
+  readHook?: BlockStorageCollectionReadHook;
 }
 
 /**

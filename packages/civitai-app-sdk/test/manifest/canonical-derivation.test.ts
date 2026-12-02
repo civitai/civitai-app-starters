@@ -47,11 +47,12 @@ const COLLECTION_SCHEMA = {
   },
 };
 
-/** One migration op of each kind (civitai/civitai#7661's worked example). */
+/** One migration op of each kind (civitai/civitai#7661's worked example, plus #10932's `erase`). */
 const MIGRATIONS = [
   { op: 'default', path: '/title', value: 'Untitled' },
   { op: 'rename', from: '/name', to: '/title' },
   { op: 'remove', path: '/legacy' },
+  { op: 'erase', path: '/secret' },
   { op: 'acknowledge', path: '/rating', keyword: 'maximum' },
 ];
 
@@ -241,6 +242,36 @@ describe('NOT ABOVE THE CANONICAL: rules the previous implementation invented', 
               write: 'none',
               counters: ['plays'],
               hook: { file: 'tally.js', sha256: HOOK_SHA, timeoutMs: 500 },
+            },
+          },
+        },
+      }),
+    ],
+    // `readHook` (civitai/civitai#11246). RED before the re-vendor: an unknown key on the
+    // closed collection object. RESERVED, so refused at submit, not here. On a private, a
+    // shared "own" and a viewer-keyed collection, beside a write `hook` pinning the same
+    // file, and with `indexes`; `timeoutMs` at both bounds.
+    [
+      'storage: a RESERVED readHook on a private, a shared "own" and a viewer-keyed collection',
+      valid({
+        storage: {
+          collections: {
+            notes: {
+              visibility: 'private',
+              hook: { file: 'hooks/notes.mjs', sha256: HOOK_SHA },
+              readHook: { file: 'hooks/notes.mjs', sha256: HOOK_SHA },
+            },
+            posts: {
+              visibility: 'shared',
+              write: 'own',
+              indexes: { stars: 'number' },
+              readHook: { file: 'a_b/c-d/view.y.js', sha256: HOOK_SHA, timeoutMs: 1 },
+            },
+            votes: {
+              visibility: 'shared',
+              write: 'own',
+              keyedBy: 'viewer',
+              readHook: { file: 'votes-view.js', sha256: HOOK_SHA, timeoutMs: 500 },
             },
           },
         },
@@ -710,6 +741,20 @@ describe('DERIVED, NOT MIRRORED: canonical rules no line of this package writes 
       valid({ storage: { collections: { votes: { visibility: 'shared', write: 'own', keyedBy: 'parent+viewer', marks: ['vote'] } } } }),
       'storage.collections.votes.marks',
     ],
+    // readHook beside registry: the canonical's allOf rule (the registry export is read with
+    // no viewer, so a read hook could not run for it). The twin without readHook draws only
+    // the RESERVED registry, which the canonical accepts.
+    [
+      'storage: readHook never beside registry',
+      valid({
+        storage: {
+          collections: {
+            posts: { visibility: 'shared', write: 'own', registry: 'public', readHook: { file: 'hooks/a.js', sha256: HOOK_SHA } },
+          },
+        },
+      }),
+      'storage.collections.posts.registry',
+    ],
     // extends: its shape and "private docs only" are the canonical's; nothing in this
     // package writes them down. What only the server checks is KNOWN_GAPS['storage-extends-server-only-rules'].
     [
@@ -978,6 +1023,49 @@ describe('DERIVED, NOT MIRRORED: a storage collection hook is shaped by the cano
   });
 });
 
+/**
+ * A collection `readHook`'s SHAPE (civitai/civitai#11246) is the canonical's, reached through
+ * `$defs.storageCollectionReadHook` — a separate `$def` from the write hook's, so a canonical
+ * change to one can move without the other. Nothing in this package writes any of it down.
+ * Same pins as the hook block above. Every row has an accept twin in NOT ABOVE THE CANONICAL.
+ */
+describe('DERIVED, NOT MIRRORED: a storage collection readHook is shaped by the canonical', () => {
+  const AT = 'storage.collections.posts.readHook';
+  const cases: Array<[string, unknown]> = [
+    ['no sha256', { file: 'hooks/a.js' }],
+    ['no file', { sha256: HOOK_SHA }],
+    ['an unknown key', { file: 'hooks/a.js', sha256: HOOK_SHA, entry: 'read' }],
+    ['an uppercase sha256', { file: 'hooks/a.js', sha256: HOOK_SHA.toUpperCase() }],
+    ['a 63-character sha256', { file: 'hooks/a.js', sha256: HOOK_SHA.slice(1) }],
+    ['a file that is not .js or .mjs', { file: 'hooks/a.ts', sha256: HOOK_SHA }],
+    ['a file with a leading /', { file: '/hooks/a.js', sha256: HOOK_SHA }],
+    ['a file with a .. segment', { file: 'hooks/../a.js', sha256: HOOK_SHA }],
+    ['a hidden file', { file: 'hooks/.a.js', sha256: HOOK_SHA }],
+    ['a file under node_modules', { file: 'node_modules/x/a.js', sha256: HOOK_SHA }],
+    ['a 201-character file', { file: `${'a'.repeat(198)}.js`, sha256: HOOK_SHA }],
+    ['timeoutMs 0', { file: 'hooks/a.js', sha256: HOOK_SHA, timeoutMs: 0 }],
+    ['timeoutMs 501', { file: 'hooks/a.js', sha256: HOOK_SHA, timeoutMs: 501 }],
+    ['a fractional timeoutMs', { file: 'hooks/a.js', sha256: HOOK_SHA, timeoutMs: 1.5 }],
+    ['not an object', 'hooks/a.js'],
+  ];
+
+  it.each(cases)('%s', (_label, readHook) => {
+    const manifest = valid({ storage: { collections: { posts: { visibility: 'shared', write: 'own', readHook } } } });
+    expect(canonicalAccepts(manifest), 'fixture must be canonical-INVALID').not.toBe(true);
+    const err = rejection(manifest);
+    expect(err.field === AT || err.field.startsWith(`${AT}.`), `refused at ${err.field}: ${err.message}`).toBe(true);
+    expect(err.message).not.toBe(`manifest.${AT} is not a known property here`);
+  });
+
+  it('a 200-character file is the bound, accepted (the twin of the 201 row)', () => {
+    const manifest = valid({
+      storage: { collections: { posts: { visibility: 'shared', write: 'own', readHook: { file: `${'a'.repeat(197)}.js`, sha256: HOOK_SHA } } } },
+    });
+    expect(canonicalAccepts(manifest)).toBe(true);
+    expect(() => accept(manifest)).not.toThrow();
+  });
+});
+
 describe('DERIVED, NOT MIRRORED: a storage migration op is shaped by the canonical', () => {
   const AT = 'storage.collections.cards.migrations';
   const cases: Array<[string, unknown]> = [
@@ -986,11 +1074,15 @@ describe('DERIVED, NOT MIRRORED: a storage migration op is shaped by the canonic
     ['a default with no value', [{ op: 'default', path: '/title' }]],
     ['a rename with no to', [{ op: 'rename', from: '/name' }]],
     ['a remove with an extra key', [{ op: 'remove', path: '/legacy', value: 1 }]],
+    ['an erase with an extra key', [{ op: 'erase', path: '/secret', keyword: 'type' }]],
+    ['an erase with no path', [{ op: 'erase' }]],
     ['an acknowledge with no keyword', [{ op: 'acknowledge', path: '/rating' }]],
     ['acknowledge of a newly required field (cover it with a default)', [{ op: 'acknowledge', path: '/title', keyword: 'required' }]],
     // twin: acknowledge at the document root and inside items
     ['a remove at the document root', [{ op: 'remove', path: '' }]],
     ['a remove with a * segment', [{ op: 'remove', path: '/tags/*' }]],
+    ['an erase at the document root', [{ op: 'erase', path: '' }]],
+    ['an erase with a * segment', [{ op: 'erase', path: '/tags/*' }]],
     ['a rename to a * segment', [{ op: 'rename', from: '/name', to: '/*' }]],
     // twin: ~0 / ~1 escapes and 15 segments
     ['a path with a bare ~', [{ op: 'remove', path: '/a~b' }]],
@@ -1166,8 +1258,9 @@ describe('a failed discriminated oneOf reports the member the author wrote', () 
       // The `if` that gates `keyedBy: false` (write not "own", or kind "log"). allOf/6 since
       // the re-vendor of civitai/civitai#10805 put the `extends` rule at allOf/0.
       `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/6/if/anyOf`,
-      // write:"none" declares at least one counter or mark.
-      `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/8/then/anyOf`,
+      // write:"none" declares at least one counter or mark. allOf/9 since the re-vendor of
+      // civitai/civitai#11246 put the `readHook`-refuses-`registry` rule at allOf/7.
+      `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/9/then/anyOf`,
       '#/$defs/storageCollectionSchema/properties/type/anyOf',
       '#/$defs/storageCollectionSchema/properties/additionalProperties/anyOf',
       '#/$defs/storageMigrationOp/oneOf',
@@ -1408,22 +1501,32 @@ function typeMembersAt(path: string): { checker: ts.TypeChecker; members: ts.Typ
   }
   if (!compiled) return null;
   const { checker, decl } = compiled;
-  let t: ts.Type | undefined = checker.getTypeAtLocation(decl.name);
+  // Each step reads every UNION MEMBER on its own, so a key one member carries
+  // (a private-only `extends`) resolves; `getPropertyOfType` on the union itself
+  // finds only a key every member carries.
+  const split = (x: ts.Type): ts.Type[] => {
+    const nn = checker.getNonNullableType(x);
+    return nn.isUnion() ? nn.types : [nn];
+  };
+  let atPath: ts.Type[] = split(checker.getTypeAtLocation(decl.name));
   for (const seg of path === '' ? [] : path.split(/\.|(?=\[\])/)) {
-    if (!t) return null;
-    t = checker.getNonNullableType(t);
-    if (seg === '*') {
-      t = checker.getIndexInfoOfType(t, ts.IndexKind.String)?.type;
-    } else if (seg === '[]') {
-      t = checker.isArrayType(t) ? checker.getTypeArguments(t as ts.TypeReference)[0] : undefined;
-    } else {
-      const sym = checker.getPropertyOfType(t, seg);
-      t = sym ? checker.getTypeOfSymbolAtLocation(sym, decl) : undefined;
+    const next: ts.Type[] = [];
+    for (const t of atPath) {
+      let n: ts.Type | undefined;
+      if (seg === '*') {
+        n = checker.getIndexInfoOfType(t, ts.IndexKind.String)?.type;
+      } else if (seg === '[]') {
+        n = checker.isArrayType(t) ? checker.getTypeArguments(t as ts.TypeReference)[0] : undefined;
+      } else {
+        const sym = checker.getPropertyOfType(t, seg);
+        n = sym ? checker.getTypeOfSymbolAtLocation(sym, decl) : undefined;
+      }
+      if (n) next.push(...split(n));
     }
+    if (next.length === 0) return null;
+    atPath = next;
   }
-  if (!t) return null;
-  t = checker.getNonNullableType(t);
-  const members = (t.isUnion() ? t.types : [t]).filter((m) => m.flags & ts.TypeFlags.Object);
+  const members = [...new Set(atPath)].filter((m) => m.flags & ts.TypeFlags.Object);
   return members.length > 0 ? { checker, members } : null;
 }
 
@@ -1790,6 +1893,81 @@ describe('lockstep with the vendored schema (INVARIANT GUARDS — green before t
  * appears and which key is reported untyped. Skip a composition kind in
  * `schemaShapes` and the case for that kind goes red.
  */
+/**
+ * 🔴 The walker above does not resolve `$ref`, but a storage collection's `hook`, `readHook`,
+ * `extends`, `schema` and each `migrations` op are declared ONLY through `$ref` into `$defs`.
+ * So a key or a discriminated member added inside one of those `$defs` was invisible to it:
+ * the re-vendor that brought the fifth migration op, `erase` (civitai/civitai#10932), went
+ * green while `BlockStorageMigrationOp` had no `erase` member and tsc refused one that Ajv
+ * accepted. This walks each `$def` a collection property references (directly, or through
+ * `items`) with the same `schemaShapes`, re-rooted at the property's path, and runs the same
+ * one-way check (`untypedSchemaKeys`) against the type there, member by member for a union
+ * discriminated on a `const`. Not followed: a `$ref` nested inside a `$def` (the collection
+ * `schema` references itself); the ledger below pins which sites are reached.
+ */
+describe('lockstep with the vendored schema: collection fields reached through $ref', () => {
+  const COLLECTION = '^[a-z][a-z0-9_]{0,31}$';
+  /** Every `$ref` site under a collection, as `path → $def name`. Exact, so it cannot shrink silently. */
+  const REF_SITES: Record<string, string> = {
+    'storage.collections.*.extends': 'storageCollectionExtends',
+    'storage.collections.*.hook': 'storageCollectionHook',
+    'storage.collections.*.migrations[]': 'storageMigrationOp',
+    'storage.collections.*.readHook': 'storageCollectionReadHook',
+    'storage.collections.*.schema': 'storageCollectionSchema',
+  };
+
+  function refSites(): Record<string, string> {
+    const canonical = loadCanonicalSchema() as {
+      properties: { storage: { properties: { collections: { patternProperties: Record<string, { properties: Record<string, unknown> }> } } } };
+    };
+    const props = canonical.properties.storage.properties.collections.patternProperties[COLLECTION]!.properties;
+    const refOf = (n: unknown): string | null => {
+      const ref = (n as { $ref?: unknown } | undefined)?.$ref;
+      return typeof ref === 'string' && ref.startsWith('#/$defs/') ? ref.slice('#/$defs/'.length) : null;
+    };
+    const out: Record<string, string> = {};
+    for (const [key, node] of Object.entries(props)) {
+      const direct = refOf(node);
+      if (direct) out[`storage.collections.*.${key}`] = direct;
+      const viaItems = refOf((node as { items?: unknown } | undefined)?.items);
+      if (viaItems) out[`storage.collections.*.${key}[]`] = viaItems;
+    }
+    return out;
+  }
+
+  /** `schemaShapes` of each referenced `$def`, every path re-rooted under its site. */
+  function refShapes(sites: Record<string, string>): SchemaShapes {
+    const defs = (loadCanonicalSchema() as { $defs: Record<string, unknown> }).$defs;
+    const keys = new Map<string, Set<string>>();
+    const variants = new Map<string, SchemaVariant[]>();
+    for (const [site, def] of Object.entries(sites)) {
+      const shapes = schemaShapes(defs[def]);
+      const under = (p: string) => (p === '' ? site : p.startsWith('[]') ? `${site}${p}` : `${site}.${p}`);
+      for (const [p, k] of shapes.keys) keys.set(under(p), k);
+      for (const [p, v] of shapes.variants) variants.set(under(p), v);
+    }
+    return { keys, variants };
+  }
+
+  it('LEDGER: the $ref sites under a collection are exactly these', () => {
+    expect(refSites()).toEqual(REF_SITES);
+  });
+
+  it('every key and every discriminated member of each referenced $def is TYPED at its site', () => {
+    expect(untypedSchemaKeys(refShapes(refSites()))).toEqual([]);
+  });
+
+  it('CONTROL: a migration op the type has no member for is reported', () => {
+    const shapes = refShapes({ 'storage.collections.*.migrations[]': 'storageMigrationOp' });
+    const ops = shapes.variants.get('storage.collections.*.migrations[]') ?? [];
+    expect(ops.map((v) => v.value)).toEqual(['default', 'rename', 'remove', 'erase', 'acknowledge']);
+    ops.push({ key: 'op', value: 'purge', keys: ['op', 'path'] });
+    expect(untypedSchemaKeys(shapes)).toEqual([
+      'storage.collections.*.migrations[][op="purge"] (no union member with that op at this path)',
+    ]);
+  });
+});
+
 describe('the shape walker on synthetic schemas (guards on the guard above)', () => {
   // A JSON schema, edited by path.
   type Node = Record<string, any>;

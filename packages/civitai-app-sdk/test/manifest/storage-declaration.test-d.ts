@@ -19,6 +19,7 @@ import type {
   BlockStorageCollectionDeclaration,
   BlockStorageCollectionExtends,
   BlockStorageCollectionHook,
+  BlockStorageCollectionReadHook,
   BlockStorageCollectionSchema,
   BlockStorageDeclaration,
   BlockStorageImport,
@@ -453,6 +454,101 @@ defineBlock({
   },
 });
 
+// --- readHook (civitai/civitai#11246), RESERVED --------------------------------
+expectTypeOf<BlockStorageCollectionReadHook>().toEqualTypeOf<{ file: string; sha256: string; timeoutMs?: number }>();
+expectTypeOf<BlockStorageSharedCollectionDeclaration['readHook']>().toEqualTypeOf<
+  BlockStorageCollectionReadHook | undefined
+>();
+expectTypeOf<BlockStoragePrivateCollectionDeclaration['readHook']>().toEqualTypeOf<
+  BlockStorageCollectionReadHook | undefined
+>();
+
+// The canonical shape, on a private, a shared and a viewer-keyed collection, beside a write hook.
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        notes: {
+          visibility: 'private',
+          hook: { file: 'hooks/notes.mjs', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' },
+          readHook: { file: 'hooks/notes.mjs', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' },
+        },
+        posts: { visibility: 'shared', write: 'own', readHook: { file: 'hooks/posts-view.js', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', timeoutMs: 120 } },
+        votes: { visibility: 'shared', write: 'own', keyedBy: 'viewer', readHook: { file: 'votes-view.js', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        // @ts-expect-error — `sha256` is required
+        posts: { visibility: 'shared', write: 'own', readHook: { file: 'hooks/posts-view.js' } },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        // @ts-expect-error — `file` is required
+        notes: { visibility: 'private', readHook: { sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        posts: {
+          visibility: 'shared',
+          write: 'own',
+          // @ts-expect-error — `timeoutMs` is a number of milliseconds
+          readHook: { file: 'hooks/posts-view.js', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', timeoutMs: '50' },
+        },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        posts: {
+          visibility: 'shared',
+          write: 'own',
+          // @ts-expect-error — the readHook object is closed: no `entry` key
+          readHook: { file: 'hooks/posts-view.js', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', entry: 'read' },
+        },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        // @ts-expect-error — a readHook is an object, not a bare path
+        notes: { visibility: 'private', readHook: 'hooks/notes-view.mjs' },
+      },
+    },
+  },
+});
+
 // --- imports: another app's collections (civitai/civitai#7494) ------------------
 expectTypeOf(BLOCK_SCOPES.APPS_STORAGE_IMPORT).toEqualTypeOf<'apps:storage:import'>();
 expectTypeOf<BlockStorageDeclaration['imports']>().toEqualTypeOf<BlockStorageImport[] | undefined>();
@@ -579,7 +675,8 @@ expectTypeOf<BlockStoragePrivateCollectionDeclaration['migrations']>().toEqualTy
 expectTypeOf<BlockStorageSharedCollectionDeclaration['migrations']>().toEqualTypeOf<
   BlockStorageMigrationOp[] | undefined
 >();
-expectTypeOf<BlockStorageMigrationOp['op']>().toEqualTypeOf<'default' | 'rename' | 'remove' | 'acknowledge'>();
+expectTypeOf<BlockStorageMigrationOp['op']>().toEqualTypeOf<'default' | 'rename' | 'remove' | 'erase' | 'acknowledge'>();
+expectTypeOf<Extract<BlockStorageMigrationOp, { op: 'erase' }>>().toEqualTypeOf<{ op: 'erase'; path: string }>();
 expectTypeOf<BlockStorageMigrationKeyword>().toEqualTypeOf<
   | 'type'
   | 'const'
@@ -609,6 +706,7 @@ defineBlock({
             { op: 'default', path: '/status', value: 'draft' },
             { op: 'rename', from: '/name', to: '/title' },
             { op: 'remove', path: '/legacy' },
+            { op: 'erase', path: '/secret' },
             { op: 'acknowledge', path: '/stars', keyword: 'maximum' },
           ],
         },
@@ -629,6 +727,18 @@ defineBlock({
       collections: {
         // @ts-expect-error — `drop` is not an op
         cards: { visibility: 'private', migrations: [{ op: 'drop', path: '/legacy' }] },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        // @ts-expect-error — an `erase` names its field with `path`, not `from`
+        cards: { visibility: 'private', migrations: [{ op: 'erase', from: '/secret' }] },
       },
     },
   },

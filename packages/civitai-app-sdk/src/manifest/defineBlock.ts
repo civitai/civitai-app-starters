@@ -174,11 +174,11 @@ export const KNOWN_GAPS = {
     'already declare in the app\'s previous approved version; use a viewer-keyed collection, ' +
     '`keyedBy`, instead), and the ' +
     'RESERVED features (`kind` "log", `ttlSeconds`, `dailyWritesPerAuthor`, `registry`, ' +
-    '`write` "anyone" / "owner", `extends`) validate offline and are refused at submit. A new or changed ' +
+    '`write` "anyone" / "owner", `extends`, `readHook`) validate offline and are refused at submit. A new or changed ' +
     '`hook` is in a limited rollout: it validates offline and is refused at submit for an author ' +
-    'the rollout does not include. A `hook`\'s `file` ' +
+    'the rollout does not include. A `hook`\'s or `readHook`\'s `file` ' +
     'being outside `outputDir`, present in the bundle with its `sha256`, its size, and one file ' +
-    'pinned with one digest across collections are checked by the server too. Ajv enforces the ' +
+    'pinned with one digest across every hook (write or read) are checked by the server too. Ajv enforces the ' +
     'structural rules exactly; these are server-side.',
   'storage-collection-schema-server-only-rules':
     'A collection `schema` (civitai/civitai#7491): the canonical encodes the keyword subset, each ' +
@@ -191,14 +191,16 @@ export const KNOWN_GAPS = {
     'catastrophically. Those validate here and are refused at submit.',
   'storage-migrations-server-only-rules':
     'A collection\'s `migrations` (civitai/civitai#7661): the canonical encodes each op\'s shape ' +
-    '(`default` / `rename` / `remove` / `acknowledge`), the JSON Pointer form of its paths, the ' +
+    '(`default` / `rename` / `remove` / `erase` / `acknowledge`), the JSON Pointer form of its paths, the ' +
     'acknowledge-only `""` and `*`, the `keyword` list, 1 to 32 ops and "no migrations on write ' +
     'none", and Ajv enforces those exactly. The rest is the server\'s, at submit. Which schema ' +
     'changes are breaking, and whether an op covers one, needs the PREVIOUS approved manifest, so ' +
     'a breaking change no op covers and an op that covers nothing (reported, never run) are ' +
     'decided there. So are the canonical\'s prose-only rules: a `default` value must match the new ' +
     'schema at its path and be at most 4096 bytes of JSON, and the ops must touch disjoint ' +
-    'fields. All of those validate here.',
+    'fields. All of those validate here. Any `erase` op is also refused at submit and approve unless ' +
+    'the platform has enabled erase for the app (a per-app rollout, and always on a first version), ' +
+    'which only the server knows; it validates here.',
   'storage-keyedBy-immutable':
     'A collection\'s `keyedBy` (viewer-keyed documents): the canonical encodes its values ' +
     '("viewer" / "parent+viewer") and where it may appear — shared `write` "own" collections ' +
