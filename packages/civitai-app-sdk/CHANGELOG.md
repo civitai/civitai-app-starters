@@ -1,5 +1,18 @@
 # @civitai/app-sdk
 
+## 0.100.0
+
+### Minor Changes
+
+- b1f1569: Re-vendor the canonical App Block manifest schema from https://civitai.com/schemas/app-block/v1.json, and type the fields it adds: a storage collection may declare `readHook` (a read hook, civitai/civitai#11246).
+
+  - `BlockStoragePrivateCollectionDeclaration` and `BlockStorageSharedCollectionDeclaration` gain `readHook?: BlockStorageCollectionReadHook` (`{ file, sha256, timeoutMs? }`, the canonical `$defs.storageCollectionReadHook`), exported from `@civitai/app-sdk/blocks` and `@civitai/app-sdk/manifest`. It is RESERVED: civitai.com refuses it until read hooks are enabled, so do not declare it yet. `timeoutMs` (1 to 500, omitted means 50) bounds the whole page of one read.
+  - The schema refuses `readHook` beside `registry`.
+  - The same re-vendor brings the fifth migration op, `erase` (civitai/civitai#10932): `{ op: 'erase', path }`, a `remove` whose stored values are also deleted 30 days after approval. `BlockStorageMigrationOp` gains that member, so `defineBlock` no longer refuses at compile time a manifest its schema check accepts. In a limited rollout: civitai.com refuses any `erase` at submit and approve unless the platform has enabled erase for the app (`KNOWN_GAPS['storage-migrations-server-only-rules']`).
+  - What only the server checks (the file outside `outputDir`, present in the bundle with its `sha256`, its size, one digest per file across every hook) is listed in `KNOWN_GAPS['storage-server-only-rules']`.
+
+  Additive for authors: a manifest that validated before still validates. The collection object was already closed (`additionalProperties: false`), so `readHook` was refused as an unknown key before this, and `registry` beside it could not occur.
+
 ## 0.99.1
 
 ### Patch Changes
@@ -1270,15 +1283,15 @@ href="/real/"></head>` the scan skipped past the empty tag to the second one, so
     **benign control stayed green**. That pair is what attributes a failure to the
     input's SHAPE rather than to a loaded machine.
 
-                                                                                                                                                                                                                    🔴 **No millisecond figure is quoted, deliberately.** This bullet previously
-                                                                                                                                                                                                                    stated `expected 2722.071061 to be less than 500` and a `10-15 ms` control, and
-                                                                                                                                                                                                                    the test header built a `~5.4x margin` out of them. Re-measured twice since, the
-                                                                                                                                                                                                                    same quantities read 1,969 ms and then 1,790-2,886 ms, with the control at
-                                                                                                                                                                                                                    1.8-5.3 ms — so a margin MULTIPLIER is a property of the box's load, not of the
-                                                                                                                                                                                                                    code. The durable statement is the 500 ms bound and the three-orders-of-magnitude
-                                                                                                                                                                                                                    gap it sits in; the observed ranges live in the `LINEAR_BUDGET_MS` docblock in
-                                                                                                                                                                                                                    `packages/civitai-app-sdk/test/blocks/nestedDocument.test.ts`, labelled as
-                                                                                                                                                                                                                    single measurements on one machine.
+                                                                                                                                                                                                                        🔴 **No millisecond figure is quoted, deliberately.** This bullet previously
+                                                                                                                                                                                                                        stated `expected 2722.071061 to be less than 500` and a `10-15 ms` control, and
+                                                                                                                                                                                                                        the test header built a `~5.4x margin` out of them. Re-measured twice since, the
+                                                                                                                                                                                                                        same quantities read 1,969 ms and then 1,790-2,886 ms, with the control at
+                                                                                                                                                                                                                        1.8-5.3 ms — so a margin MULTIPLIER is a property of the box's load, not of the
+                                                                                                                                                                                                                        code. The durable statement is the 500 ms bound and the three-orders-of-magnitude
+                                                                                                                                                                                                                        gap it sits in; the observed ranges live in the `LINEAR_BUDGET_MS` docblock in
+                                                                                                                                                                                                                        `packages/civitai-app-sdk/test/blocks/nestedDocument.test.ts`, labelled as
+                                                                                                                                                                                                                        single measurements on one machine.
 
   - **In the hook:** the deadline wired to the shared controller but not
     distinguished from an unmount (the swallowing described below) → 1 red,
@@ -2186,10 +2199,10 @@ useCheckpointPicker>, UseCheckpointPicker>` row in `returnTypeLedger.ts` — whi
   actual packed tarballs — an app on `@civitai/components-react@0.4.0` that also pulls
   `@civitai/blocks-react@0.56.1`:
 
-                                                                                                                                  before   @civitai/theme       0.3.0 (nested) + 0.3.1  — 2 copies
-                                                                                                                                           @civitai/components  0.4.0 (nested) + 0.4.2  — 2 copies
-                                                                                                                                  after    @civitai/theme       0.3.1                   — 1 copy
-                                                                                                                                           @civitai/components  0.4.2                   — 1 copy
+                                                                                                                                    before   @civitai/theme       0.3.0 (nested) + 0.3.1  — 2 copies
+                                                                                                                                             @civitai/components  0.4.0 (nested) + 0.4.2  — 2 copies
+                                                                                                                                    after    @civitai/theme       0.3.1                   — 1 copy
+                                                                                                                                             @civitai/components  0.4.2                   — 1 copy
 
   That is not only bloat. `injectTokens()` is DOM-marker idempotent and **first copy
   wins**, so the first token bump that changes a _value_ would have shipped stale tokens
