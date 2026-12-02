@@ -675,7 +675,8 @@ expectTypeOf<BlockStoragePrivateCollectionDeclaration['migrations']>().toEqualTy
 expectTypeOf<BlockStorageSharedCollectionDeclaration['migrations']>().toEqualTypeOf<
   BlockStorageMigrationOp[] | undefined
 >();
-expectTypeOf<BlockStorageMigrationOp['op']>().toEqualTypeOf<'default' | 'rename' | 'remove' | 'acknowledge'>();
+expectTypeOf<BlockStorageMigrationOp['op']>().toEqualTypeOf<'default' | 'rename' | 'remove' | 'erase' | 'acknowledge'>();
+expectTypeOf<Extract<BlockStorageMigrationOp, { op: 'erase' }>>().toEqualTypeOf<{ op: 'erase'; path: string }>();
 expectTypeOf<BlockStorageMigrationKeyword>().toEqualTypeOf<
   | 'type'
   | 'const'
@@ -705,6 +706,7 @@ defineBlock({
             { op: 'default', path: '/status', value: 'draft' },
             { op: 'rename', from: '/name', to: '/title' },
             { op: 'remove', path: '/legacy' },
+            { op: 'erase', path: '/secret' },
             { op: 'acknowledge', path: '/stars', keyword: 'maximum' },
           ],
         },
@@ -725,6 +727,18 @@ defineBlock({
       collections: {
         // @ts-expect-error — `drop` is not an op
         cards: { visibility: 'private', migrations: [{ op: 'drop', path: '/legacy' }] },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        // @ts-expect-error — an `erase` names its field with `path`, not `from`
+        cards: { visibility: 'private', migrations: [{ op: 'erase', from: '/secret' }] },
       },
     },
   },

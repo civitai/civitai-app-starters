@@ -47,11 +47,12 @@ const COLLECTION_SCHEMA = {
   },
 };
 
-/** One migration op of each kind (civitai/civitai#7661's worked example). */
+/** One migration op of each kind (civitai/civitai#7661's worked example, plus #10932's `erase`). */
 const MIGRATIONS = [
   { op: 'default', path: '/title', value: 'Untitled' },
   { op: 'rename', from: '/name', to: '/title' },
   { op: 'remove', path: '/legacy' },
+  { op: 'erase', path: '/secret' },
   { op: 'acknowledge', path: '/rating', keyword: 'maximum' },
 ];
 
@@ -1073,11 +1074,15 @@ describe('DERIVED, NOT MIRRORED: a storage migration op is shaped by the canonic
     ['a default with no value', [{ op: 'default', path: '/title' }]],
     ['a rename with no to', [{ op: 'rename', from: '/name' }]],
     ['a remove with an extra key', [{ op: 'remove', path: '/legacy', value: 1 }]],
+    ['an erase with an extra key', [{ op: 'erase', path: '/secret', keyword: 'type' }]],
+    ['an erase with no path', [{ op: 'erase' }]],
     ['an acknowledge with no keyword', [{ op: 'acknowledge', path: '/rating' }]],
     ['acknowledge of a newly required field (cover it with a default)', [{ op: 'acknowledge', path: '/title', keyword: 'required' }]],
     // twin: acknowledge at the document root and inside items
     ['a remove at the document root', [{ op: 'remove', path: '' }]],
     ['a remove with a * segment', [{ op: 'remove', path: '/tags/*' }]],
+    ['an erase at the document root', [{ op: 'erase', path: '' }]],
+    ['an erase with a * segment', [{ op: 'erase', path: '/tags/*' }]],
     ['a rename to a * segment', [{ op: 'rename', from: '/name', to: '/*' }]],
     // twin: ~0 / ~1 escapes and 15 segments
     ['a path with a bare ~', [{ op: 'remove', path: '/a~b' }]],
@@ -1496,22 +1501,32 @@ function typeMembersAt(path: string): { checker: ts.TypeChecker; members: ts.Typ
   }
   if (!compiled) return null;
   const { checker, decl } = compiled;
-  let t: ts.Type | undefined = checker.getTypeAtLocation(decl.name);
+  // Each step reads every UNION MEMBER on its own, so a key one member carries
+  // (a private-only `extends`) resolves; `getPropertyOfType` on the union itself
+  // finds only a key every member carries.
+  const split = (x: ts.Type): ts.Type[] => {
+    const nn = checker.getNonNullableType(x);
+    return nn.isUnion() ? nn.types : [nn];
+  };
+  let atPath: ts.Type[] = split(checker.getTypeAtLocation(decl.name));
   for (const seg of path === '' ? [] : path.split(/\.|(?=\[\])/)) {
-    if (!t) return null;
-    t = checker.getNonNullableType(t);
-    if (seg === '*') {
-      t = checker.getIndexInfoOfType(t, ts.IndexKind.String)?.type;
-    } else if (seg === '[]') {
-      t = checker.isArrayType(t) ? checker.getTypeArguments(t as ts.TypeReference)[0] : undefined;
-    } else {
-      const sym = checker.getPropertyOfType(t, seg);
-      t = sym ? checker.getTypeOfSymbolAtLocation(sym, decl) : undefined;
+    const next: ts.Type[] = [];
+    for (const t of atPath) {
+      let n: ts.Type | undefined;
+      if (seg === '*') {
+        n = checker.getIndexInfoOfType(t, ts.IndexKind.String)?.type;
+      } else if (seg === '[]') {
+        n = checker.isArrayType(t) ? checker.getTypeArguments(t as ts.TypeReference)[0] : undefined;
+      } else {
+        const sym = checker.getPropertyOfType(t, seg);
+        n = sym ? checker.getTypeOfSymbolAtLocation(sym, decl) : undefined;
+      }
+      if (n) next.push(...split(n));
     }
+    if (next.length === 0) return null;
+    atPath = next;
   }
-  if (!t) return null;
-  t = checker.getNonNullableType(t);
-  const members = (t.isUnion() ? t.types : [t]).filter((m) => m.flags & ts.TypeFlags.Object);
+  const members = [...new Set(atPath)].filter((m) => m.flags & ts.TypeFlags.Object);
   return members.length > 0 ? { checker, members } : null;
 }
 
@@ -1878,6 +1893,81 @@ describe('lockstep with the vendored schema (INVARIANT GUARDS — green before t
  * appears and which key is reported untyped. Skip a composition kind in
  * `schemaShapes` and the case for that kind goes red.
  */
+/**
+ * 🔴 The walker above does not resolve `$ref`, but a storage collection's `hook`, `readHook`,
+ * `extends`, `schema` and each `migrations` op are declared ONLY through `$ref` into `$defs`.
+ * So a key or a discriminated member added inside one of those `$defs` was invisible to it:
+ * the re-vendor that brought the fifth migration op, `erase` (civitai/civitai#10932), went
+ * green while `BlockStorageMigrationOp` had no `erase` member and tsc refused one that Ajv
+ * accepted. This walks each `$def` a collection property references (directly, or through
+ * `items`) with the same `schemaShapes`, re-rooted at the property's path, and runs the same
+ * one-way check (`untypedSchemaKeys`) against the type there, member by member for a union
+ * discriminated on a `const`. Not followed: a `$ref` nested inside a `$def` (the collection
+ * `schema` references itself); the ledger below pins which sites are reached.
+ */
+describe('lockstep with the vendored schema: collection fields reached through $ref', () => {
+  const COLLECTION = '^[a-z][a-z0-9_]{0,31}$';
+  /** Every `$ref` site under a collection, as `path → $def name`. Exact, so it cannot shrink silently. */
+  const REF_SITES: Record<string, string> = {
+    'storage.collections.*.extends': 'storageCollectionExtends',
+    'storage.collections.*.hook': 'storageCollectionHook',
+    'storage.collections.*.migrations[]': 'storageMigrationOp',
+    'storage.collections.*.readHook': 'storageCollectionReadHook',
+    'storage.collections.*.schema': 'storageCollectionSchema',
+  };
+
+  function refSites(): Record<string, string> {
+    const canonical = loadCanonicalSchema() as {
+      properties: { storage: { properties: { collections: { patternProperties: Record<string, { properties: Record<string, unknown> }> } } } };
+    };
+    const props = canonical.properties.storage.properties.collections.patternProperties[COLLECTION]!.properties;
+    const refOf = (n: unknown): string | null => {
+      const ref = (n as { $ref?: unknown } | undefined)?.$ref;
+      return typeof ref === 'string' && ref.startsWith('#/$defs/') ? ref.slice('#/$defs/'.length) : null;
+    };
+    const out: Record<string, string> = {};
+    for (const [key, node] of Object.entries(props)) {
+      const direct = refOf(node);
+      if (direct) out[`storage.collections.*.${key}`] = direct;
+      const viaItems = refOf((node as { items?: unknown } | undefined)?.items);
+      if (viaItems) out[`storage.collections.*.${key}[]`] = viaItems;
+    }
+    return out;
+  }
+
+  /** `schemaShapes` of each referenced `$def`, every path re-rooted under its site. */
+  function refShapes(sites: Record<string, string>): SchemaShapes {
+    const defs = (loadCanonicalSchema() as { $defs: Record<string, unknown> }).$defs;
+    const keys = new Map<string, Set<string>>();
+    const variants = new Map<string, SchemaVariant[]>();
+    for (const [site, def] of Object.entries(sites)) {
+      const shapes = schemaShapes(defs[def]);
+      const under = (p: string) => (p === '' ? site : p.startsWith('[]') ? `${site}${p}` : `${site}.${p}`);
+      for (const [p, k] of shapes.keys) keys.set(under(p), k);
+      for (const [p, v] of shapes.variants) variants.set(under(p), v);
+    }
+    return { keys, variants };
+  }
+
+  it('LEDGER: the $ref sites under a collection are exactly these', () => {
+    expect(refSites()).toEqual(REF_SITES);
+  });
+
+  it('every key and every discriminated member of each referenced $def is TYPED at its site', () => {
+    expect(untypedSchemaKeys(refShapes(refSites()))).toEqual([]);
+  });
+
+  it('CONTROL: a migration op the type has no member for is reported', () => {
+    const shapes = refShapes({ 'storage.collections.*.migrations[]': 'storageMigrationOp' });
+    const ops = shapes.variants.get('storage.collections.*.migrations[]') ?? [];
+    expect(ops.map((v) => v.value)).toEqual(['default', 'rename', 'remove', 'erase', 'acknowledge']);
+    ops.push({ key: 'op', value: 'purge', keys: ['op', 'path'] });
+    expect(untypedSchemaKeys(shapes)).toEqual([
+      'storage.collections.*.migrations[][op="purge"] (no union member with that op at this path)',
+    ]);
+  });
+});
+
 describe('the shape walker on synthetic schemas (guards on the guard above)', () => {
   // A JSON schema, edited by path.
   type Node = Record<string, any>;

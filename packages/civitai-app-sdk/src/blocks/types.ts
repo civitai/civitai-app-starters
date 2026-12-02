@@ -3752,21 +3752,30 @@ export type BlockStorageMigrationKeyword =
  *   bytes of JSON. It is the only op that can cover a newly required property.
  * - `rename` covers a declared property removed under `additionalProperties: false`, at `from`.
  * - `remove` covers any breaking change at or under a field the new schema does not require.
+ * - `erase` (civitai/civitai#10932) is a `remove` whose stored values are also deleted: it covers
+ *   what `remove` covers and runs as `remove` does, and 30 days after the version is approved the
+ *   platform deletes the field from the production documents still stored as they were written
+ *   before that approval (a document it cannot place exactly is left as it was and reported).
+ *   For a field whose values must not be kept. In a limited rollout: civitai.com refuses ANY
+ *   `erase` at submit and approve unless the platform has enabled erase for the app (always on
+ *   an app's first version); `remove` covers the same changes and keeps the values unserved.
  * - `acknowledge` covers exactly the one breaking change whose pointer EQUALS `path` (never a
  *   prefix) with that `keyword`, and changes nothing: documents that violate it are refused on
  *   their next write until reshaped. Its `path` may be `""` (the document root) and may use the
  *   segment `*` for a change inside `items` or an `additionalProperties` schema (`"/tags/*"`).
  *
- * The `path` / `from` / `to` of `default`, `rename` and `remove` are JSON Pointers to one field
- * of a document's `data` (`"/meta/title"`): 1 to 15 non-empty segments, `~` written `~0` and `/`
- * written `~1`, no `*` segment. Every op is idempotent, and the fields `default`, `rename` and
- * `remove` touch must be disjoint. Only the ops that cover a breaking change of THIS version run,
- * once, when it is approved; an op that covers nothing is reported at submit and never runs.
+ * The `path` / `from` / `to` of `default`, `rename`, `remove` and `erase` are JSON Pointers to
+ * one field of a document's `data` (`"/meta/title"`): 1 to 15 non-empty segments, `~` written
+ * `~0` and `/` written `~1`, no `*` segment. Every op is idempotent, and the fields `default`,
+ * `rename`, `remove` and `erase` touch must be disjoint. Only the ops that cover a breaking
+ * change of THIS version run, once, when it is approved; an op that covers nothing is reported
+ * at submit and never runs.
  */
 export type BlockStorageMigrationOp =
   | { op: 'default'; path: string; value: unknown }
   | { op: 'rename'; from: string; to: string }
   | { op: 'remove'; path: string }
+  | { op: 'erase'; path: string }
   | { op: 'acknowledge'; path: string; keyword: BlockStorageMigrationKeyword };
 
 /**
