@@ -19,6 +19,7 @@ import type {
   BlockStorageCollectionDeclaration,
   BlockStorageCollectionExtends,
   BlockStorageCollectionHook,
+  BlockStorageCollectionReadHook,
   BlockStorageCollectionSchema,
   BlockStorageDeclaration,
   BlockStorageImport,
@@ -448,6 +449,101 @@ defineBlock({
       collections: {
         // @ts-expect-error — a hook is an object, not a bare path
         notes: { visibility: 'private', hook: 'hooks/notes.mjs' },
+      },
+    },
+  },
+});
+
+// --- readHook (civitai/civitai#11246), RESERVED --------------------------------
+expectTypeOf<BlockStorageCollectionReadHook>().toEqualTypeOf<{ file: string; sha256: string; timeoutMs?: number }>();
+expectTypeOf<BlockStorageSharedCollectionDeclaration['readHook']>().toEqualTypeOf<
+  BlockStorageCollectionReadHook | undefined
+>();
+expectTypeOf<BlockStoragePrivateCollectionDeclaration['readHook']>().toEqualTypeOf<
+  BlockStorageCollectionReadHook | undefined
+>();
+
+// The canonical shape, on a private, a shared and a viewer-keyed collection, beside a write hook.
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        notes: {
+          visibility: 'private',
+          hook: { file: 'hooks/notes.mjs', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' },
+          readHook: { file: 'hooks/notes.mjs', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' },
+        },
+        posts: { visibility: 'shared', write: 'own', readHook: { file: 'hooks/posts-view.js', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', timeoutMs: 120 } },
+        votes: { visibility: 'shared', write: 'own', keyedBy: 'viewer', readHook: { file: 'votes-view.js', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        // @ts-expect-error — `sha256` is required
+        posts: { visibility: 'shared', write: 'own', readHook: { file: 'hooks/posts-view.js' } },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        // @ts-expect-error — `file` is required
+        notes: { visibility: 'private', readHook: { sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        posts: {
+          visibility: 'shared',
+          write: 'own',
+          // @ts-expect-error — `timeoutMs` is a number of milliseconds
+          readHook: { file: 'hooks/posts-view.js', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', timeoutMs: '50' },
+        },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        posts: {
+          visibility: 'shared',
+          write: 'own',
+          // @ts-expect-error — the readHook object is closed: no `entry` key
+          readHook: { file: 'hooks/posts-view.js', sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', entry: 'read' },
+        },
+      },
+    },
+  },
+});
+
+defineBlock({
+  manifest: {
+    ...base,
+    storage: {
+      collections: {
+        // @ts-expect-error — a readHook is an object, not a bare path
+        notes: { visibility: 'private', readHook: 'hooks/notes-view.mjs' },
       },
     },
   },

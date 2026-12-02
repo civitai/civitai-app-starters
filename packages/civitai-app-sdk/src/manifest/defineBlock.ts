@@ -174,11 +174,11 @@ export const KNOWN_GAPS = {
     'already declare in the app\'s previous approved version; use a viewer-keyed collection, ' +
     '`keyedBy`, instead), and the ' +
     'RESERVED features (`kind` "log", `ttlSeconds`, `dailyWritesPerAuthor`, `registry`, ' +
-    '`write` "anyone" / "owner", `extends`) validate offline and are refused at submit. A new or changed ' +
+    '`write` "anyone" / "owner", `extends`, `readHook`) validate offline and are refused at submit. A new or changed ' +
     '`hook` is in a limited rollout: it validates offline and is refused at submit for an author ' +
-    'the rollout does not include. A `hook`\'s `file` ' +
+    'the rollout does not include. A `hook`\'s or `readHook`\'s `file` ' +
     'being outside `outputDir`, present in the bundle with its `sha256`, its size, and one file ' +
-    'pinned with one digest across collections are checked by the server too. Ajv enforces the ' +
+    'pinned with one digest across every hook (write or read) are checked by the server too. Ajv enforces the ' +
     'structural rules exactly; these are server-side.',
   'storage-collection-schema-server-only-rules':
     'A collection `schema` (civitai/civitai#7491): the canonical encodes the keyword subset, each ' +

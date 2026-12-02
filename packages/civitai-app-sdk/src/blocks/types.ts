@@ -3804,6 +3804,50 @@ export interface BlockStorageCollectionHook {
 }
 
 /**
+ * RESERVED — civitai.com refuses this field until read hooks are enabled, so do
+ * not declare it yet. A collection's read hook: one ES module of the bundle
+ * whose default export `read(input)` shapes what a viewer is served when they
+ * read the collection. A separate key from the write `hook`
+ * ({@link BlockStorageCollectionHook}), with the same shape and the same file
+ * rules. Mirrors the canonical schema's `$defs.storageCollectionReadHook`; this
+ * package adds no read-hook behaviour.
+ *
+ * Not allowed beside `registry` (the registry export is read with no viewer);
+ * the canonical refuses the pair. Allowed with `indexes`, but a read whose
+ * filter or sort uses an index is refused with 400 `not_supported_here`.
+ * Allowed on a viewer-keyed (`keyedBy`) collection.
+ *
+ * Checked by the server, not by the schema: whether `file` is inside
+ * `outputDir`, whether it exists in the bundle with this `sha256`, its size (one
+ * self-contained module with no imports, at most 65536 bytes of UTF-8 text),
+ * and two hooks (write or read) pinning one file with different digests.
+ */
+export interface BlockStorageCollectionReadHook {
+  /**
+   * The read hook's relative path in the submitted bundle, shipped verbatim (a
+   * committed source file, not a build output): `/`-separated segments, each
+   * starting with a letter, digit, `_` or `-` and then letters, digits, `_`, `.`
+   * or `-` (so no `.` or `..` segment, no hidden file, no leading `/`), ending
+   * `.js` or `.mjs`, at most 200 characters, with no `node_modules` segment.
+   * Pattern `^([A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.m?js$`.
+   * Its default export is `read(input)`.
+   */
+  file: string;
+  /**
+   * The SHA-256 of the file's bytes as 64 lowercase hex characters
+   * (`^[0-9a-f]{64}$`). Submit, the git-push path and approve each refuse a
+   * version whose file is missing or does not match it. One file used by several
+   * hooks (write or read) must be pinned with the same digest in each.
+   */
+  sha256: string;
+  /**
+   * The most milliseconds the read hook may take for the WHOLE PAGE of one
+   * read: an integer from 1 to 500. Omitted means 50.
+   */
+  timeoutMs?: number;
+}
+
+/**
  * RESERVED — civitai.com refuses this field until extensions are enabled, so do
  * not declare it yet. The source of an EXTENSION collection: this private
  * collection's document under key `k` extends the viewer's document under the
@@ -3854,6 +3898,8 @@ export interface BlockStoragePrivateCollectionDeclaration {
   migrations?: BlockStorageMigrationOp[];
   /** Limited rollout — see {@link BlockStorageSharedCollectionDeclaration.hook}. */
   hook?: BlockStorageCollectionHook;
+  /** RESERVED — see {@link BlockStorageSharedCollectionDeclaration.readHook}. */
+  readHook?: BlockStorageCollectionReadHook;
   /**
    * RESERVED — makes this collection an EXTENSION of another app's collection;
    * see {@link BlockStorageCollectionExtends}. Private collections of kind
@@ -4027,6 +4073,14 @@ export interface BlockStorageSharedCollectionDeclaration {
    * private and shared alike.
    */
   hook?: BlockStorageCollectionHook;
+  /**
+   * RESERVED — civitai.com refuses this field until read hooks are enabled, so
+   * do not declare it yet. A read hook that shapes what a viewer is served when
+   * they read this collection — see {@link BlockStorageCollectionReadHook}.
+   * Allowed on every collection kind, but never beside `registry` (the
+   * canonical refuses the pair).
+   */
+  readHook?: BlockStorageCollectionReadHook;
 }
 
 /**

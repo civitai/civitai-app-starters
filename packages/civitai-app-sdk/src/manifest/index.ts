@@ -25,6 +25,7 @@ export type {
   BlockStorageCollectionDeclaration,
   BlockStorageCollectionExtends,
   BlockStorageCollectionHook,
+  BlockStorageCollectionReadHook,
   BlockStorageCollectionSchema,
   BlockStorageDeclaration,
   BlockStorageImport,

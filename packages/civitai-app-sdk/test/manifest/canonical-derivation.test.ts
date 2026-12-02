@@ -246,6 +246,36 @@ describe('NOT ABOVE THE CANONICAL: rules the previous implementation invented', 
         },
       }),
     ],
+    // `readHook` (civitai/civitai#11246). RED before the re-vendor: an unknown key on the
+    // closed collection object. RESERVED, so refused at submit, not here. On a private, a
+    // shared "own" and a viewer-keyed collection, beside a write `hook` pinning the same
+    // file, and with `indexes`; `timeoutMs` at both bounds.
+    [
+      'storage: a RESERVED readHook on a private, a shared "own" and a viewer-keyed collection',
+      valid({
+        storage: {
+          collections: {
+            notes: {
+              visibility: 'private',
+              hook: { file: 'hooks/notes.mjs', sha256: HOOK_SHA },
+              readHook: { file: 'hooks/notes.mjs', sha256: HOOK_SHA },
+            },
+            posts: {
+              visibility: 'shared',
+              write: 'own',
+              indexes: { stars: 'number' },
+              readHook: { file: 'a_b/c-d/view.y.js', sha256: HOOK_SHA, timeoutMs: 1 },
+            },
+            votes: {
+              visibility: 'shared',
+              write: 'own',
+              keyedBy: 'viewer',
+              readHook: { file: 'votes-view.js', sha256: HOOK_SHA, timeoutMs: 500 },
+            },
+          },
+        },
+      }),
+    ],
     // `keyedBy` (viewer-keyed documents). RED before the re-vendor: an unknown key on
     // the closed collection object. Both values, on a shared write:"own" collection,
     // once with `kind` "docs" stated and alongside the fields it may sit beside.
@@ -710,6 +740,20 @@ describe('DERIVED, NOT MIRRORED: canonical rules no line of this package writes 
       valid({ storage: { collections: { votes: { visibility: 'shared', write: 'own', keyedBy: 'parent+viewer', marks: ['vote'] } } } }),
       'storage.collections.votes.marks',
     ],
+    // readHook beside registry: the canonical's allOf rule (the registry export is read with
+    // no viewer, so a read hook could not run for it). The twin without readHook draws only
+    // the RESERVED registry, which the canonical accepts.
+    [
+      'storage: readHook never beside registry',
+      valid({
+        storage: {
+          collections: {
+            posts: { visibility: 'shared', write: 'own', registry: 'public', readHook: { file: 'hooks/a.js', sha256: HOOK_SHA } },
+          },
+        },
+      }),
+      'storage.collections.posts.registry',
+    ],
     // extends: its shape and "private docs only" are the canonical's; nothing in this
     // package writes them down. What only the server checks is KNOWN_GAPS['storage-extends-server-only-rules'].
     [
@@ -978,6 +1022,49 @@ describe('DERIVED, NOT MIRRORED: a storage collection hook is shaped by the cano
   });
 });
 
+/**
+ * A collection `readHook`'s SHAPE (civitai/civitai#11246) is the canonical's, reached through
+ * `$defs.storageCollectionReadHook` — a separate `$def` from the write hook's, so a canonical
+ * change to one can move without the other. Nothing in this package writes any of it down.
+ * Same pins as the hook block above. Every row has an accept twin in NOT ABOVE THE CANONICAL.
+ */
+describe('DERIVED, NOT MIRRORED: a storage collection readHook is shaped by the canonical', () => {
+  const AT = 'storage.collections.posts.readHook';
+  const cases: Array<[string, unknown]> = [
+    ['no sha256', { file: 'hooks/a.js' }],
+    ['no file', { sha256: HOOK_SHA }],
+    ['an unknown key', { file: 'hooks/a.js', sha256: HOOK_SHA, entry: 'read' }],
+    ['an uppercase sha256', { file: 'hooks/a.js', sha256: HOOK_SHA.toUpperCase() }],
+    ['a 63-character sha256', { file: 'hooks/a.js', sha256: HOOK_SHA.slice(1) }],
+    ['a file that is not .js or .mjs', { file: 'hooks/a.ts', sha256: HOOK_SHA }],
+    ['a file with a leading /', { file: '/hooks/a.js', sha256: HOOK_SHA }],
+    ['a file with a .. segment', { file: 'hooks/../a.js', sha256: HOOK_SHA }],
+    ['a hidden file', { file: 'hooks/.a.js', sha256: HOOK_SHA }],
+    ['a file under node_modules', { file: 'node_modules/x/a.js', sha256: HOOK_SHA }],
+    ['a 201-character file', { file: `${'a'.repeat(198)}.js`, sha256: HOOK_SHA }],
+    ['timeoutMs 0', { file: 'hooks/a.js', sha256: HOOK_SHA, timeoutMs: 0 }],
+    ['timeoutMs 501', { file: 'hooks/a.js', sha256: HOOK_SHA, timeoutMs: 501 }],
+    ['a fractional timeoutMs', { file: 'hooks/a.js', sha256: HOOK_SHA, timeoutMs: 1.5 }],
+    ['not an object', 'hooks/a.js'],
+  ];
+
+  it.each(cases)('%s', (_label, readHook) => {
+    const manifest = valid({ storage: { collections: { posts: { visibility: 'shared', write: 'own', readHook } } } });
+    expect(canonicalAccepts(manifest), 'fixture must be canonical-INVALID').not.toBe(true);
+    const err = rejection(manifest);
+    expect(err.field === AT || err.field.startsWith(`${AT}.`), `refused at ${err.field}: ${err.message}`).toBe(true);
+    expect(err.message).not.toBe(`manifest.${AT} is not a known property here`);
+  });
+
+  it('a 200-character file is the bound, accepted (the twin of the 201 row)', () => {
+    const manifest = valid({
+      storage: { collections: { posts: { visibility: 'shared', write: 'own', readHook: { file: `${'a'.repeat(197)}.js`, sha256: HOOK_SHA } } } },
+    });
+    expect(canonicalAccepts(manifest)).toBe(true);
+    expect(() => accept(manifest)).not.toThrow();
+  });
+});
+
 describe('DERIVED, NOT MIRRORED: a storage migration op is shaped by the canonical', () => {
   const AT = 'storage.collections.cards.migrations';
   const cases: Array<[string, unknown]> = [
@@ -1166,8 +1253,9 @@ describe('a failed discriminated oneOf reports the member the author wrote', () 
       // The `if` that gates `keyedBy: false` (write not "own", or kind "log"). allOf/6 since
       // the re-vendor of civitai/civitai#10805 put the `extends` rule at allOf/0.
       `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/6/if/anyOf`,
-      // write:"none" declares at least one counter or mark.
-      `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/8/then/anyOf`,
+      // write:"none" declares at least one counter or mark. allOf/9 since the re-vendor of
+      // civitai/civitai#11246 put the `readHook`-refuses-`registry` rule at allOf/7.
+      `#/properties/storage/properties/collections/patternProperties/${COLLECTION}/allOf/9/then/anyOf`,
       '#/$defs/storageCollectionSchema/properties/type/anyOf',
       '#/$defs/storageCollectionSchema/properties/additionalProperties/anyOf',
       '#/$defs/storageMigrationOp/oneOf',
