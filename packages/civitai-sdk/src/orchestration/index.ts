@@ -1,13 +1,13 @@
 import type {
   Workflow as GeneratedWorkflow,
   WorkflowStatus,
-  WorkflowTemplate as GeneratedWorkflowTemplate,
+  WorkflowStep as Step,
+  WorkflowStepTemplateWritable as StepTemplate,
+  WorkflowTemplateWritable as GeneratedWorkflowTemplate,
 } from '@civitai/orchestration-client/dist/generated/types.gen.js';
 
 import type { Http } from '../http/index.js';
 import { isTransient, sleep } from '../http/retry.js';
-
-import type { Step, StepTemplate } from './steps.generated.js';
 
 export type { Step, StepTemplate, WorkflowStatus };
 

@@ -36,8 +36,6 @@
     "api:check": "node scripts/api-report.mjs --check",
     "check:layering": "node scripts/check-layering.mjs",
     "check:parity": "node scripts/check-host-parity.mjs",
-    "gen:steps": "node scripts/gen-step-types.mjs",
-    "check:steps": "node scripts/gen-step-types.mjs --check",
     "gen:workflow-types": "node scripts/gen-workflow-types.mjs",
     "gen:host-replies": "node scripts/gen-host-replies.mjs",
     "check:host-replies": "node scripts/gen-host-replies.mjs --check",
@@ -74,6 +72,6 @@
     "directory": "packages/civitai-sdk"
   },
   "dependencies": {
-    "@civitai/orchestration-client": "^0.2.0"
+    "@civitai/orchestration-client": "^0.3.0"
   }
 }

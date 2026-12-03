@@ -1019,9 +1019,10 @@ the controls above, which is why it refuses a block token outright.
 ## The orchestrator
 
 Steps are typed by `$type`: `input` is checked against that step's own input,
-and narrowing a returned step on `$type` types its `output`. The union is
-generated from `@civitai/orchestration-client` (`npm run gen:steps`), so a step
-type the orchestrator gains arrives with a client update and no code here.
+and narrowing a returned step on `$type` types its `output`. A step input field
+fed by an earlier step takes a `{ $ref, path }` reference. The unions are
+`@civitai/orchestration-client`'s own, so a step type the orchestrator gains
+arrives with a client update and no code here.
 
 An output is listed before it exists — check `available` before showing it.
 
@@ -1489,8 +1490,6 @@ per-viewer store is a `private` [document-storage](#document-storage) collection
   host, checked against a committed snapshot of civitai's handler inventory.
   Refresh it with `npm run snapshot:host`.
 - `npm run check:layering` keeps `core` free of any domain.
-- `npm run check:steps` fails when the step unions no longer match the
-  installed `@civitai/orchestration-client`.
 - `src/workflows/types.generated.ts` is a generated copy of the block workflow
   types `@civitai/app-sdk/blocks` defines. The repo's guard suite
   (`pnpm test:guards`) fails when it no longer matches its source; refresh it
