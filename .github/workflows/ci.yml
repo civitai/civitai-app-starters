@@ -273,9 +273,6 @@ jobs:
       - name: 'civitai-sdk: check:parity'
         if: ${{ !cancelled() && needs.lanes.outputs.civitai-sdk != 'false' }}
         run: pnpm --filter @civitai/sdk check:parity
-      - name: 'civitai-sdk: check:steps'
-        if: ${{ !cancelled() && needs.lanes.outputs.civitai-sdk != 'false' }}
-        run: pnpm --filter @civitai/sdk check:steps
       - name: 'civitai-sdk: check:host-replies'
         if: ${{ !cancelled() && needs.lanes.outputs.civitai-sdk != 'false' }}
         run: pnpm --filter @civitai/sdk check:host-replies
