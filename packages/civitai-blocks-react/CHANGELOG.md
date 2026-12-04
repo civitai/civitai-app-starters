@@ -1,5 +1,20 @@
 # @civitai/blocks-react
 
+## 0.90.0
+
+### Minor Changes
+
+- 64f0f5b: `BlockWorkflowSnapshot.cost` gains an optional `quoted?: number | null`: the orchestrator's quote for the generation, without the app fee, beside `total`, which is what the host reserves. They differ when a declared amount floors the reservation above the quote: a pass-through `step` with `maxBuzz: 250` quoted at 125 Buzz estimates as `{ total: 250, quoted: 125 }`, and settles at 125. Show `quoted + (authorFee ?? 0)` as the price when `quoted` is a number.
+
+  It is sent on the `estimate()` (and `estimateBatch`) result of a pass-through `step`, a registered `step` and a `workflow` body by a host that supports it. It is `null` on a pass-through estimate the host could not quote, and absent everywhere else, including from an older host. Nothing changes for an app that does not read it.
+
+  `@civitai/blocks-react`:
+
+  - The inbound snapshot validator accepts `cost.quoted` as `null` or a finite number ≥ 0. A snapshot carrying any other value is rejected, the same rule `cost.authorFee` has.
+  - The mock host's estimate now matches the real host. **Behaviour change:** a pass-through `step` estimate's `total` is `max(maxBuzz, costPerGen)`, the reservation, where it used to be `costPerGen`, and `quoted` carries `costPerGen`. Registered-`step` and `workflow` estimates also carry `quoted`. `generation.authorFee: false` (`?authorFee=off`) leaves `quoted` out, so you can test how your app handles an older host.
+
+  `@civitai/sdk`: the workflow types copy picks up the field.
+
 ## 0.89.3
 
 ### Patch Changes
@@ -1122,15 +1137,15 @@ href="/real/"></head>` the scan skipped past the empty tag to the second one, so
     **benign control stayed green**. That pair is what attributes a failure to the
     input's SHAPE rather than to a loaded machine.
 
-                                                                                                                                                                                🔴 **No millisecond figure is quoted, deliberately.** This bullet previously
-                                                                                                                                                                                stated `expected 2722.071061 to be less than 500` and a `10-15 ms` control, and
-                                                                                                                                                                                the test header built a `~5.4x margin` out of them. Re-measured twice since, the
-                                                                                                                                                                                same quantities read 1,969 ms and then 1,790-2,886 ms, with the control at
-                                                                                                                                                                                1.8-5.3 ms — so a margin MULTIPLIER is a property of the box's load, not of the
-                                                                                                                                                                                code. The durable statement is the 500 ms bound and the three-orders-of-magnitude
-                                                                                                                                                                                gap it sits in; the observed ranges live in the `LINEAR_BUDGET_MS` docblock in
-                                                                                                                                                                                `packages/civitai-app-sdk/test/blocks/nestedDocument.test.ts`, labelled as
-                                                                                                                                                                                single measurements on one machine.
+                                                                                                                                                                                    🔴 **No millisecond figure is quoted, deliberately.** This bullet previously
+                                                                                                                                                                                    stated `expected 2722.071061 to be less than 500` and a `10-15 ms` control, and
+                                                                                                                                                                                    the test header built a `~5.4x margin` out of them. Re-measured twice since, the
+                                                                                                                                                                                    same quantities read 1,969 ms and then 1,790-2,886 ms, with the control at
+                                                                                                                                                                                    1.8-5.3 ms — so a margin MULTIPLIER is a property of the box's load, not of the
+                                                                                                                                                                                    code. The durable statement is the 500 ms bound and the three-orders-of-magnitude
+                                                                                                                                                                                    gap it sits in; the observed ranges live in the `LINEAR_BUDGET_MS` docblock in
+                                                                                                                                                                                    `packages/civitai-app-sdk/test/blocks/nestedDocument.test.ts`, labelled as
+                                                                                                                                                                                    single measurements on one machine.
 
   - **In the hook:** the deadline wired to the shared controller but not
     distinguished from an unmount (the swallowing described below) → 1 red,
@@ -2950,10 +2965,10 @@ URL('https://civitai.com/evil').origin` is `https://civitai.com`).
   actual packed tarballs — an app on `@civitai/components-react@0.4.0` that also pulls
   `@civitai/blocks-react@0.56.1`:
 
-                                                                                                                          before   @civitai/theme       0.3.0 (nested) + 0.3.1  — 2 copies
-                                                                                                                                   @civitai/components  0.4.0 (nested) + 0.4.2  — 2 copies
-                                                                                                                          after    @civitai/theme       0.3.1                   — 1 copy
-                                                                                                                                   @civitai/components  0.4.2                   — 1 copy
+                                                                                                                            before   @civitai/theme       0.3.0 (nested) + 0.3.1  — 2 copies
+                                                                                                                                     @civitai/components  0.4.0 (nested) + 0.4.2  — 2 copies
+                                                                                                                            after    @civitai/theme       0.3.1                   — 1 copy
+                                                                                                                                     @civitai/components  0.4.2                   — 1 copy
 
   That is not only bloat. `injectTokens()` is DOM-marker idempotent and **first copy
   wins**, so the first token bump that changes a _value_ would have shipped stale tokens
