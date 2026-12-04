@@ -251,6 +251,15 @@ export function isValidWorkflowSnapshot(s: unknown): s is BlockWorkflowSnapshot 
     ) {
       return false;
     }
+    // OPTIONAL, and `null` is a legal value (an unquoted pass-through estimate).
+    // Present as a number, it is shown as the price, so the same rule as above.
+    if (
+      s.cost.quoted !== undefined &&
+      s.cost.quoted !== null &&
+      (!isFiniteNumber(s.cost.quoted) || s.cost.quoted < 0)
+    ) {
+      return false;
+    }
   }
   if (s.imageUrls !== undefined) {
     if (!Array.isArray(s.imageUrls)) return false;

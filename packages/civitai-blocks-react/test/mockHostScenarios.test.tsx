@@ -153,7 +153,7 @@ describe('createMockHost — generation scenario', () => {
       { costPerGen: 4, authorFee: 13 },
       { kind: 'step', step: 'convert-image', params: {} } as never,
     );
-    expect(step.snap.cost).toEqual({ total: 17, authorFee: 13 });
+    expect(step.snap.cost).toEqual({ total: 17, authorFee: 13, quoted: 4 });
     uninstall?.();
     resetTransport();
     getTransport({ allowedParentOrigins: [ORIGIN] });
@@ -181,10 +181,11 @@ describe('createMockHost — generation scenario', () => {
 
     const { snap } = await estimateWith({ costPerGen: 4, authorFee: 13 }, passThrough);
     expect(
-      Object.keys(snap.cost!),
+      Object.keys(snap.cost!).sort(),
       'a pass-through quote with `step: undefined` must not carry authorFee',
-    ).toEqual(['total']);
-    expect(snap.cost!.total).toBe(4);
+    ).toEqual(['quoted', 'total']);
+    // The reservation is max(maxBuzz 20, quote 4); the quote rides beside it.
+    expect(snap.cost).toEqual({ total: 20, quoted: 4 });
     uninstall?.();
     resetTransport();
     getTransport({ allowedParentOrigins: [ORIGIN] });
@@ -204,6 +205,40 @@ describe('createMockHost — generation scenario', () => {
     });
     expect(submitted.status).not.toBe('failed');
     expect(host.buzz.getBalance(), 'only the generation is debited, no fee').toBe(96);
+  });
+
+  // ── cost.quoted — the quote beside the reservation ─────────────────────────
+  //
+  // Mirrors the host: a pass-through estimate's `total` is what the submit
+  // reserves, `max(maxBuzz, quote)`, and `quoted` is the quote on its own. The
+  // values are pairwise distinct, and `maxBuzz` is not the 250 ceiling, so a mock
+  // that returned `total` or `maxBuzz` as the quote reads a number it cannot.
+  const passThroughAt = (maxBuzz: number) =>
+    ({
+      kind: 'step',
+      $type: 'imageBackgroundRemoval',
+      input: { image: 'https://example.test/a.png' },
+      maxBuzz,
+    }) as never;
+
+  it('a pass-through estimate BELOW maxBuzz carries quoted and total separately', async () => {
+    const { snap } = await estimateWith({ costPerGen: 125 }, passThroughAt(170));
+    expect(snap.cost).toEqual({ total: 170, quoted: 125 });
+  });
+
+  it('a pass-through estimate ABOVE maxBuzz: both are the quote', async () => {
+    const { snap } = await estimateWith({ costPerGen: 310 }, passThroughAt(170));
+    expect(snap.cost).toEqual({ total: 310, quoted: 310 });
+  });
+
+  it('authorFee: false (a host predating the fields) omits quoted; total stays the reservation', async () => {
+    const { snap } = await estimateWith({ costPerGen: 125, authorFee: false }, passThroughAt(170));
+    expect(snap.cost).toEqual({ total: 170 });
+  });
+
+  it('a textToImage estimate carries no quoted', async () => {
+    const { snap } = await estimateWith({ costPerGen: 42, authorFee: 5 });
+    expect(snap.cost).toEqual({ total: 47, authorFee: 5 });
   });
 
   it('costPerGen as a function varies cost by the submitted body', async () => {

@@ -973,7 +973,11 @@ server text — log it and show your own copy.
   price; it is a quote, not a guaranteed maximum. `maxBuzz` on a
   `kind: 'step'` body is the least the host reserves, not a maximum: the host
   reserves `max(maxBuzz, quote)`, so a job can be charged well above it. Never
-  show it as "up to N Buzz" or rely on it to cap spend. The limit is the app's
+  show it as "up to N Buzz" or rely on it to cap spend. Because `cost.total` is
+  that reservation, a pass-through, registered-`step` or `workflow` estimate also
+  carries `cost.quoted`: the orchestrator's quote without the app fee (`null`
+  when unquoted, absent from an older host). When it is a number, show
+  `quoted + (authorFee ?? 0)` as the price. The limit is the app's
   per-generation budget (`page.buzzBudgetPerGen`): an estimate over it carries
   `overBudget: true` and its submit comes back `failed` — unless the estimate
   carries a `stepQuote`, a fixed price the viewer can confirm to run one job

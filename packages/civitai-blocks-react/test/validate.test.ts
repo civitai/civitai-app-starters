@@ -181,6 +181,30 @@ describe('isValidWorkflowSnapshot', () => {
     ).toBe(false);
   });
   it.each([
+    ['a quote below the reservation', { total: 250, quoted: 125 }],
+    ['an unquoted pass-through estimate', { total: 140, quoted: null }],
+    ['zero (a cache hit)', { total: 7, quoted: 0 }],
+    ['beside a fee', { total: 41, authorFee: 32, quoted: 9 }],
+  ])('accepts cost.quoted — %s', (_label, cost) => {
+    expect(isValidWorkflowSnapshot({ workflowId: 'wf_estimate', status: 'pending', cost })).toBe(
+      true,
+    );
+  });
+  it.each([
+    ['a string', '125'],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['negative', -1],
+  ])('rejects a present but malformed cost.quoted — %s', (_label, quoted) => {
+    expect(
+      isValidWorkflowSnapshot({
+        workflowId: 'wf_estimate',
+        status: 'pending',
+        cost: { total: 250, quoted },
+      }),
+    ).toBe(false);
+  });
+  it.each([
     ['training-quote-rejected'],
     ['training-quote-unavailable'],
     ['training-quote-unpriced'],
