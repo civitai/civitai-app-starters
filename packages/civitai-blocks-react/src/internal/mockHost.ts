@@ -2985,17 +2985,20 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     body: WorkflowBody,
   ): { total: number; authorFee?: number; quoted?: number } => {
     const itemised = gen.authorFee !== false;
+    // `costFor` ONCE per estimate: a function `costPerGen` is documented as called
+    // once per step, and one price must feed both `total` and `quoted`.
+    const quote = costFor(body);
     if (passThroughStepType(body) !== undefined) {
-      const quote = costFor(body);
       const maxBuzz = (body as { maxBuzz?: unknown }).maxBuzz;
       const floor = typeof maxBuzz === 'number' && Number.isFinite(maxBuzz) ? maxBuzz : quote;
       const total = Math.max(floor, quote);
       return itemised ? { total, quoted: quote } : { total };
     }
-    const cost = quotedCost(body);
+    const fee = authorFeeFor(body);
+    const cost = fee === null ? { total: quote } : { total: quote + fee, authorFee: fee };
     const quotesGeneration =
       body.kind === 'workflow' || (body.kind === 'step' && typeof body.step === 'string');
-    return itemised && quotesGeneration ? { ...cost, quoted: costFor(body) } : cost;
+    return itemised && quotesGeneration ? { ...cost, quoted: quote } : cost;
   };
 
   const latencyFor = (): number => {

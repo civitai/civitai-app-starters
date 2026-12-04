@@ -53,7 +53,8 @@ const stepBody = (input: Record<string, unknown>): WorkflowBody => ({
   kind: 'step',
   $type: 'imageGen',
   input,
-  maxBuzz: 10,
+  // Below PRICE, so the estimate's reservation, max(maxBuzz, quote), is the price.
+  maxBuzz: 8,
 });
 
 const workflowBody = (inputs: Record<string, unknown>[], args?: Record<string, unknown>): WorkflowBody => ({

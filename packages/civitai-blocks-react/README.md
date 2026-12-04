@@ -573,10 +573,12 @@ import type { BlockWorkflowSnapshot } from '@civitai/app-sdk/blocks';
 function shownPrice(cost: NonNullable<BlockWorkflowSnapshot['cost']>): string {
   // A number: the host quoted it. Show the price, not the reservation.
   if (typeof cost.quoted === 'number') return `${cost.quoted + (cost.authorFee ?? 0)} Buzz`;
-  // null (no quote could be had) or absent (an older host, or a kind without
-  // the field): `total` is a reservation, not a price.
-  // It is not a maximum either: the job can settle above or below it.
-  return `${cost.total} Buzz reserved`;
+  // null: no quote could be had, so `total` is the reservation (`maxBuzz`) and
+  // not a price. It is not a maximum either: the job can settle above or below it.
+  if (cost.quoted === null) return `${cost.total} Buzz reserved`;
+  // Absent (an older host, or a kind without the field, such as textToImage):
+  // show `total` as before.
+  return `${cost.total} Buzz`;
 }
 ```
 
