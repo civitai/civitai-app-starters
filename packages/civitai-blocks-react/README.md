@@ -404,10 +404,12 @@ if (priced) {
 
 **Paid jobs: price, finishing, retries.**
 
-- Show the estimate's `cost.total` as the price (a quote, not a guaranteed
-  maximum). `maxBuzz` on a `kind: 'step'` body is the least the host
-  reserves, not a maximum (the host reserves `max(maxBuzz, quote)`): never
-  show it as "up to N Buzz" or rely on it to cap spend. The limit is
+- Show the estimate's price: `cost.quoted` when it is a number, else
+  `cost.total` (a quote, not a guaranteed maximum). `cost.total` is what the
+  host RESERVES — see "Price vs reservation" below. `maxBuzz` on a
+  `kind: 'step'` body is the least the host reserves, not a maximum (the host
+  reserves `max(maxBuzz, quote)`): never show it as "up to N Buzz" or rely on
+  it to cap spend. The limit is
   `page.buzzBudgetPerGen`; an estimate over it carries `overBudget: true`,
   unless it carries a `stepQuote` the viewer can confirm (`useRunConfirmedStep`).
   A missing `overBudget` is not a promise the job fits.
@@ -556,6 +558,37 @@ if (quote.cost) showPrice(priceLine(quote.cost));
   `?authorFee=5` in the dev harness): a number itemises it, the default `0`
   reports `authorFee: 0`, and `authorFee: false` (`?authorFee=off`) leaves it
   out, as an older host does.
+
+#### Price vs reservation: `cost.quoted`
+
+`cost.total` on an estimate is what the submit will **reserve**, and a declared
+amount can floor it above the orchestrator's quote: a pass-through `step` with
+`maxBuzz: 250` quoted at 125 Buzz has `total: 250`, and settles at 125.
+`cost.quoted` is the quote on its own, without the app fee, so the price is
+`quoted + (authorFee ?? 0)`.
+
+```tsx
+import type { BlockWorkflowSnapshot } from '@civitai/app-sdk/blocks';
+
+function shownPrice(cost: NonNullable<BlockWorkflowSnapshot['cost']>): string {
+  // A number: the host quoted it. Show the price, not the reservation.
+  if (typeof cost.quoted === 'number') return `${cost.quoted + (cost.authorFee ?? 0)} Buzz`;
+  // null (no quote could be had) or absent (an older host, or a kind without
+  // the field): `total` is a reservation, not a price.
+  // It is not a maximum either: the job can settle above or below it.
+  return `${cost.total} Buzz reserved`;
+}
+```
+
+| `cost.quoted` | Means | Where |
+|---|---|---|
+| a number | the orchestrator's quote, without the app fee | `estimate()` (and `estimateBatch` cells) for a pass-through `step`, a registered `step` and a `workflow` body |
+| `null` | the host could not get a quote; `total` is `maxBuzz` | a pass-through `step` estimate |
+| absent | not sent | a host that predates the field, every other kind, and every `submit`, `poll` and `cancel` snapshot |
+
+The mock host returns it the same way (a pass-through estimate's `total` is
+`max(maxBuzz, costPerGen)`); `generation.authorFee: false` (`?authorFee=off`)
+leaves it out, to test the older-host branch.
 
 #### Why a training step could not be priced: `snapshot.errorCode`
 

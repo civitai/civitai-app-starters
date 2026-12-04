@@ -1734,8 +1734,11 @@ export type WorkflowBodyPassThroughStep = {
    *    compute time. A step priced per unit can bill ABOVE `maxBuzz`.
    *
    * `estimate` on a pass-through body returns, as `cost.total`, the number the
-   * submit would reserve: `max(maxBuzz, quote)`, or `maxBuzz` when unquoted.
-   * It is a reservation, NOT a guaranteed ceiling: the terminal settle refunds
+   * submit would reserve: `max(maxBuzz, quote)`, or `maxBuzz` when unquoted —
+   * and, from a host that supports it, the quote itself as `cost.quoted`
+   * (`null` when unquoted). Show `cost.quoted` as the price: with `maxBuzz: 250`
+   * and a quote of 125, `total` is 250 and `quoted` is 125.
+   * `total` is a reservation, NOT a guaranteed ceiling: the terminal settle refunds
    * any unused remainder, but nothing on this arm stops a job billing above
    * the reservation (see the unquoted case above). Do not present it to the
    * viewer as a maximum.
@@ -2350,6 +2353,31 @@ export interface BlockWorkflowSnapshot {
      * whole workflow however many steps it has.
      */
     authorFee?: number;
+    /**
+     * The orchestrator's price quote for the generation, in whole Buzz — beside
+     * {@link total}, which is what the host RESERVES. The two differ when a
+     * declared amount floors the reservation above the quote: a pass-through
+     * `step` reserves `max(maxBuzz, quote)`, and a registered `step` reserves
+     * `max(its billing floor, quote)` plus the fee. To show the PRICE, show
+     * `quoted` (plus {@link authorFee} when that is a number); `total` is the
+     * most the submit will hold.
+     *
+     * It never includes the author fee, so on the kinds that itemise one,
+     * `quoted + authorFee` is the quoted price and `total - authorFee` is the
+     * reserved generation amount.
+     *
+     * - **A number** on the `estimate()` result of a pass-through `step`, a
+     *   registered `step` and a `kind: 'workflow'` body (and those cells of
+     *   `estimateBatch`). On a `workflow` it always equals `total - authorFee`.
+     * - **`null`** on a pass-through `step` estimate the host could not quote
+     *   (the orchestrator returned no price, or none could be had). `total` is
+     *   then `maxBuzz`, a reservation and not a price.
+     * - **Absent** everywhere else: a host that predates the field, the other
+     *   kinds, and every snapshot of a submit, poll or cancel, refusals
+     *   included. **Do not read absent as `null` or as `total`** — fall back to
+     *   showing `total` as before, as a reservation (not a maximum).
+     */
+    quoted?: number | null;
   };
   /**
    * The urls of the outputs you may load, in production order. A RESTRICTED

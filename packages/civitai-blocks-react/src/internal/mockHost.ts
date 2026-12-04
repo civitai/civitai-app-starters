@@ -317,6 +317,13 @@ export interface MockGenerationScenario {
    *
    * `false` simulates a host that PREDATES the field: `authorFee` is omitted
    * everywhere and no fee is added — use it to test your "not itemised" branch.
+   * It also omits `cost.quoted` from every estimate, so it is the way to test
+   * an app's fallback for a host that does not send the quote.
+   *
+   * (`cost.quoted`, otherwise: on the estimate of a pass-through `step`, a
+   * registered `step` and a `workflow`, the quote without the fee — the
+   * {@link costPerGen} price. A pass-through estimate's `total` is then
+   * `max(maxBuzz, quoted)`, the reservation, as on the real host.)
    */
   authorFee?: CostSpec | false;
   /**
@@ -2961,6 +2968,35 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     const fee = authorFeeFor(body);
     return fee === null ? { total: costFor(body) } : { total: costFor(body) + fee, authorFee: fee };
   };
+  /**
+   * The `cost` of an ESTIMATE reply, as the host builds it: `total` is the
+   * reservation and `quoted` the price beside it, on the kinds the host quotes.
+   * A pass-through `step` reserves `max(maxBuzz, quote)`, so a `maxBuzz` above
+   * `costPerGen` shows here as `total` > `quoted`. A registered `step` and a
+   * `workflow` carry `quoted` without the fee (the mock models no registered-step
+   * floor, so there `quoted` is `total - authorFee`). Every other kind, and every
+   * submit refusal, uses {@link quotedCost} unchanged.
+   *
+   * `generation.authorFee: false` (a host that predates the itemised fields) leaves
+   * `quoted` out too, so the absent-field fallback is testable; the pass-through
+   * `total` is still the reservation, as it was on such a host.
+   */
+  const estimateCost = (
+    body: WorkflowBody,
+  ): { total: number; authorFee?: number; quoted?: number } => {
+    const itemised = gen.authorFee !== false;
+    if (passThroughStepType(body) !== undefined) {
+      const quote = costFor(body);
+      const maxBuzz = (body as { maxBuzz?: unknown }).maxBuzz;
+      const floor = typeof maxBuzz === 'number' && Number.isFinite(maxBuzz) ? maxBuzz : quote;
+      const total = Math.max(floor, quote);
+      return itemised ? { total, quoted: quote } : { total };
+    }
+    const cost = quotedCost(body);
+    const quotesGeneration =
+      body.kind === 'workflow' || (body.kind === 'step' && typeof body.step === 'string');
+    return itemised && quotesGeneration ? { ...cost, quoted: costFor(body) } : cost;
+  };
 
   const latencyFor = (): number => {
     const l = gen.latencyMs;
@@ -3757,7 +3793,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
             return {
               workflowId: 'wf_estimate',
               status: 'pending',
-              cost: quotedCost(body),
+              cost: estimateCost(body),
               stepQuote: {
                 quoteId,
                 total: stepPrice,
@@ -3785,7 +3821,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
           return {
             workflowId: 'wf_estimate',
             status: 'pending',
-            cost: quotedCost(body),
+            cost: estimateCost(body),
           };
         };
 

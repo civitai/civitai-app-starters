@@ -165,7 +165,7 @@ describe('createMockHost — kind: workflow', () => {
       const { estimate } = await setup({ generation: { costPerGen, authorFee: FEE } });
       const quote = (await estimate(chain())) as BlockWorkflowSnapshot;
       // 5 + 11 + 23 = 39 for the steps; 7 once, not 21.
-      expect(quote.cost).toEqual({ total: 46, authorFee: 7 });
+      expect(quote.cost).toEqual({ total: 46, authorFee: 7, quoted: 39 });
       expect(quote.status).toBe('pending');
       expect(quote.steps).toBeUndefined();
     });
@@ -175,6 +175,7 @@ describe('createMockHost — kind: workflow', () => {
       expect(((await estimate(chain())) as BlockWorkflowSnapshot).cost).toEqual({
         total: 3 * 9 + 7,
         authorFee: 7,
+        quoted: 3 * 9,
       });
     });
 
@@ -238,6 +239,7 @@ describe('createMockHost — kind: workflow', () => {
       expect(((await estimate(many(8))) as BlockWorkflowSnapshot).cost).toEqual({
         total: 8 * 3 + 7,
         authorFee: 7,
+        quoted: 8 * 3,
       });
     });
 
@@ -611,7 +613,7 @@ describe('createMockHost — kind: workflow', () => {
         })],
         { outer: [1, 2, 3, 4], inner: [1, 2, 3, 4] },
       );
-      expect(((await estimate(body)) as BlockWorkflowSnapshot).cost).toEqual({ total: 16 * 3 + 7, authorFee: 7 });
+      expect(((await estimate(body)) as BlockWorkflowSnapshot).cost).toEqual({ total: 16 * 3 + 7, authorFee: 7, quoted: 16 * 3 });
     });
 
     it('accepts a dotted path into arguments', async () => {
@@ -718,16 +720,16 @@ describe('createMockHost — kind: workflow', () => {
 
     it.each([false, undefined, 'nonsense' as never])('%s leaves every workflow quoted', async (knob) => {
       const { estimate } = await setup({ ...unpriced('unpriced'), generation: { workflowUnpriced: knob, costPerGen, authorFee: FEE } });
-      expect(((await estimate(chain())) as BlockWorkflowSnapshot).cost).toEqual({ total: 46, authorFee: 7 });
+      expect(((await estimate(chain())) as BlockWorkflowSnapshot).cost).toEqual({ total: 46, authorFee: 7, quoted: 39 });
     });
 
     it('is live-tunable: the cause follows setScenario, and clearing it restores the quote', async () => {
       const { host, estimate } = await setup({ generation: { costPerGen, authorFee: FEE } });
-      expect(((await estimate(chain())) as BlockWorkflowSnapshot).cost).toEqual({ total: 46, authorFee: 7 });
+      expect(((await estimate(chain())) as BlockWorkflowSnapshot).cost).toEqual({ total: 46, authorFee: 7, quoted: 39 });
       act(() => host.setScenario({ generation: { workflowUnpriced: 'rejected' } }));
       expectEstimateRefusal(await estimate(chain()), 'workflow_quote_rejected');
       act(() => host.setScenario({ generation: { workflowUnpriced: false } }));
-      expect(((await estimate(chain())) as BlockWorkflowSnapshot).cost).toEqual({ total: 46, authorFee: 7 });
+      expect(((await estimate(chain())) as BlockWorkflowSnapshot).cost).toEqual({ total: 46, authorFee: 7, quoted: 39 });
     });
 
     describe.each(KNOBS)('%s: a repeat or a training step is refused on both paths', (knob, cause) => {

@@ -132,7 +132,9 @@ const badToolCall: BlockStepToolCall = {
 void badToolCall;
 
 // --- the itemised app fee: OPTIONAL beside a required `total` ---
-expectTypeOf(snapshot.cost).toEqualTypeOf<{ total: number; authorFee?: number } | undefined>();
+expectTypeOf(snapshot.cost).toEqualTypeOf<
+  { total: number; authorFee?: number; quoted?: number | null } | undefined
+>();
 expectTypeOf<NonNullable<BlockWorkflowSnapshot['cost']>['authorFee']>().toEqualTypeOf<
   number | undefined
 >();
@@ -144,6 +146,18 @@ void notItemised;
 // @ts-expect-error — the fee is a number, never a string
 const wrong: BlockWorkflowSnapshot['cost'] = { total: 49, authorFee: '37' };
 void wrong;
+
+// --- the quote beside the reservation: OPTIONAL, and `null` is a value ---
+expectTypeOf<NonNullable<BlockWorkflowSnapshot['cost']>['quoted']>().toEqualTypeOf<
+  number | null | undefined
+>();
+const quotedBelow: BlockWorkflowSnapshot['cost'] = { total: 250, quoted: 125 };
+const unquoted: BlockWorkflowSnapshot['cost'] = { total: 140, quoted: null };
+void quotedBelow;
+void unquoted;
+// @ts-expect-error — the quote is whole Buzz, never a string
+const wrongQuote: BlockWorkflowSnapshot['cost'] = { total: 250, quoted: '125' };
+void wrongQuote;
 
 // --- the training-quote errorCode: OPTIONAL, an OPEN string with known values ---
 expectTypeOf(snapshot.errorCode).toEqualTypeOf<KnownBlockWorkflowErrorCode | (string & {}) | undefined>();
