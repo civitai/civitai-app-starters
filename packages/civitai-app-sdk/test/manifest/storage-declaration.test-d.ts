@@ -337,7 +337,7 @@ defineBlock({
   },
 });
 
-// --- extends (civitai/civitai#10805), RESERVED ----------------------------------
+// --- extends (civitai/civitai#10805), limited rollout ---------------------------
 expectTypeOf<BlockStorageCollectionExtends>().toEqualTypeOf<{ from: string; collection: string }>();
 expectTypeOf<BlockStoragePrivateCollectionDeclaration['extends']>().toEqualTypeOf<
   BlockStorageCollectionExtends | undefined
@@ -367,7 +367,7 @@ defineBlock({
   },
 });
 
-// --- hook (civitai/civitai#7832), RESERVED -------------------------------------
+// --- hook (civitai/civitai#7832), limited rollout ------------------------------
 expectTypeOf<BlockStorageCollectionHook>().toEqualTypeOf<{ file: string; sha256: string; timeoutMs?: number }>();
 expectTypeOf<BlockStorageSharedCollectionDeclaration['hook']>().toEqualTypeOf<BlockStorageCollectionHook | undefined>();
 expectTypeOf<BlockStoragePrivateCollectionDeclaration['hook']>().toEqualTypeOf<BlockStorageCollectionHook | undefined>();
@@ -454,7 +454,7 @@ defineBlock({
   },
 });
 
-// --- readHook (civitai/civitai#11246), RESERVED --------------------------------
+// --- readHook (civitai/civitai#11246), limited rollout -------------------------
 expectTypeOf<BlockStorageCollectionReadHook>().toEqualTypeOf<{ file: string; sha256: string; timeoutMs?: number }>();
 expectTypeOf<BlockStorageSharedCollectionDeclaration['readHook']>().toEqualTypeOf<
   BlockStorageCollectionReadHook | undefined

@@ -83,3 +83,76 @@ describe('counters, marks and write "none" are documented as REMOVED', () => {
     );
   });
 });
+
+/**
+ * `hook`, `readHook` and `extends` are switched ON and rolled out per submitting account
+ * (civitai/civitai#11364 reworded the canonical from RESERVED). Each sentence is pinned WHOLE,
+ * and must be in BOTH the vendored canonical and the types' docs: a canonical reword, or a type
+ * doc that still says RESERVED, is red here.
+ */
+const interfaceDoc = (iface: string) => {
+  let found: ts.InterfaceDeclaration | undefined;
+  source.forEachChild((node) => {
+    if (ts.isInterfaceDeclaration(node) && node.name.text === iface) found = node;
+  });
+  if (!found) throw new Error(`${iface} not found in types.ts`);
+  return norm(ts.getJSDocCommentsAndTags(found).map((d) => d.getText(source).replace(/^\s*\/?\*+\/?/gm, ' ')).join(' '));
+};
+
+const ROLLOUT = {
+  hook:
+    'Optional, in a limited rollout: a new or changed hook is refused at submit, on the git-push path and at ' +
+    'approve unless the platform has enabled hooks for the account that submitted the version; a hook kept ' +
+    'exactly as approved is accepted.',
+  readHook:
+    'Optional, in a limited rollout: a new or changed read hook is refused at submit, on the git-push path and ' +
+    'at approve unless the platform has enabled read hooks for the account that submitted the version; a read ' +
+    'hook kept exactly as approved is accepted.',
+  extends:
+    'Optional, in a limited rollout: a new `extends` is refused at submit, on the git-push path and at approve ' +
+    'unless the platform has enabled extensions for the account that submitted the version.',
+} as const;
+
+describe('hook, readHook and extends are documented as a limited rollout, not RESERVED', () => {
+  it.each(Object.keys(ROLLOUT) as (keyof typeof ROLLOUT)[])('%s: the canonical states the sentence', (name) => {
+    expect(norm(collection[name]!.description)).toContain(ROLLOUT[name]);
+  });
+
+  it.each([
+    ['BlockStorageCollectionHook', ROLLOUT.hook],
+    ['BlockStorageCollectionReadHook', ROLLOUT.readHook],
+    ['BlockStorageCollectionExtends', ROLLOUT.extends],
+  ])('%s: its doc carries the sentence', (iface, sentence) => {
+    const doc = interfaceDoc(iface);
+    expect(doc).toContain(sentence);
+    expect(doc).not.toContain('RESERVED');
+  });
+
+  it.each([
+    ['BlockStorageSharedCollectionDeclaration', 'hook', ROLLOUT.hook],
+    ['BlockStorageSharedCollectionDeclaration', 'readHook', ROLLOUT.readHook],
+    ['BlockStoragePrivateCollectionDeclaration', 'extends', ROLLOUT.extends],
+  ])('%s.%s: its doc carries the sentence', (iface, name, sentence) => {
+    const doc = docOf(member(iface, name));
+    expect(doc).toContain(sentence);
+    expect(doc).not.toContain('RESERVED');
+  });
+
+  it.each([['hook'], ['readHook']])('BlockStoragePrivateCollectionDeclaration.%s: points at the rollout, not RESERVED', (name) => {
+    const doc = docOf(member('BlockStoragePrivateCollectionDeclaration', name));
+    expect(doc).toContain('Limited rollout — see');
+    expect(doc).not.toContain('RESERVED');
+  });
+
+  it('KNOWN_GAPS lists them as a limited rollout, not among the RESERVED features', () => {
+    const gaps = norm(KNOWN_GAPS['storage-server-only-rules']);
+    expect(gaps).toContain(
+      'A new or changed `hook` or `readHook`, and a new `extends`, are in a limited rollout: each validates ' +
+        'offline and is refused at submit, on the git-push path and at approve unless the platform has enabled ' +
+        'that feature for the account that submitted the version.',
+    );
+    const reserved = gaps.slice(gaps.indexOf('RESERVED features'), gaps.indexOf('validate offline and are refused at submit'));
+    expect(reserved).toContain('`registry`');
+    expect(reserved).not.toMatch(/extends|readHook|`hook`/);
+  });
+});
