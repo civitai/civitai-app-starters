@@ -228,10 +228,11 @@ describe('NOT ABOVE THE CANONICAL: rules the previous implementation invented', 
       }),
     ],
     // `hook` (civitai/civitai#7832). RED before the re-vendor: an unknown key on the
-    // closed collection object. RESERVED, so refused at submit, not here. The canonical
+    // closed collection object. In a limited rollout, so refused at submit (for an
+    // account the platform has not enabled), not here. The canonical
     // allows it on every collection kind; `timeoutMs` at both bounds.
     [
-      'storage: a RESERVED hook on a private, a shared "own" and a shared "none" collection',
+      'storage: a limited-rollout hook on a private, a shared "own" and a shared "none" collection',
       valid({
         storage: {
           collections: {
@@ -248,11 +249,12 @@ describe('NOT ABOVE THE CANONICAL: rules the previous implementation invented', 
       }),
     ],
     // `readHook` (civitai/civitai#11246). RED before the re-vendor: an unknown key on the
-    // closed collection object. RESERVED, so refused at submit, not here. On a private, a
+    // closed collection object. In a limited rollout, so refused at submit (for an account
+    // the platform has not enabled), not here. On a private, a
     // shared "own" and a viewer-keyed collection, beside a write `hook` pinning the same
     // file, and with `indexes`; `timeoutMs` at both bounds.
     [
-      'storage: a RESERVED readHook on a private, a shared "own" and a viewer-keyed collection',
+      'storage: a limited-rollout readHook on a private, a shared "own" and a viewer-keyed collection',
       valid({
         storage: {
           collections: {

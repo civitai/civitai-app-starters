@@ -174,9 +174,10 @@ export const KNOWN_GAPS = {
     'already declare in the app\'s previous approved version; use a viewer-keyed collection, ' +
     '`keyedBy`, instead), and the ' +
     'RESERVED features (`kind` "log", `ttlSeconds`, `dailyWritesPerAuthor`, `registry`, ' +
-    '`write` "anyone" / "owner", `extends`, `readHook`) validate offline and are refused at submit. A new or changed ' +
-    '`hook` is in a limited rollout: it validates offline and is refused at submit for an author ' +
-    'the rollout does not include. A `hook`\'s or `readHook`\'s `file` ' +
+    '`write` "anyone" / "owner") validate offline and are refused at submit. A new or changed ' +
+    '`hook` or `readHook`, and a new `extends`, are in a limited rollout: each validates offline ' +
+    'and is refused at submit, on the git-push path and at approve unless the platform has ' +
+    'enabled that feature for the account that submitted the version. A `hook`\'s or `readHook`\'s `file` ' +
     'being outside `outputDir`, present in the bundle with its `sha256`, its size, and one file ' +
     'pinned with one digest across every hook (write or read) are checked by the server too. Ajv enforces the ' +
     'structural rules exactly; these are server-side.',

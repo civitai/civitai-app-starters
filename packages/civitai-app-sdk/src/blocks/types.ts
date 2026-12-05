@@ -3779,8 +3779,10 @@ export type BlockStorageMigrationOp =
   | { op: 'acknowledge'; path: string; keyword: BlockStorageMigrationKeyword };
 
 /**
- * In a limited rollout — civitai.com accepts a new or changed hook only from
- * authors the rollout includes, and refuses it otherwise. A collection's permission hook: one ES module of the
+ * Optional, in a limited rollout: a new or changed hook is refused at submit, on
+ * the git-push path and at approve unless the platform has enabled hooks for the
+ * account that submitted the version; a hook kept exactly as approved is
+ * accepted. A collection's permission hook: one ES module of the
  * bundle whose default export decides, for every write to the collection,
  * whether the write is allowed. It runs after the collection `schema` check,
  * never instead of it. Mirrors the canonical schema's
@@ -3813,8 +3815,10 @@ export interface BlockStorageCollectionHook {
 }
 
 /**
- * RESERVED — civitai.com refuses this field until read hooks are enabled, so do
- * not declare it yet. A collection's read hook: one ES module of the bundle
+ * Optional, in a limited rollout: a new or changed read hook is refused at
+ * submit, on the git-push path and at approve unless the platform has enabled
+ * read hooks for the account that submitted the version; a read hook kept
+ * exactly as approved is accepted. A collection's read hook: one ES module of the bundle
  * whose default export `read(input)` shapes what a viewer is served when they
  * read the collection. A separate key from the write `hook`
  * ({@link BlockStorageCollectionHook}), with the same shape and the same file
@@ -3857,8 +3861,9 @@ export interface BlockStorageCollectionReadHook {
 }
 
 /**
- * RESERVED — civitai.com refuses this field until extensions are enabled, so do
- * not declare it yet. The source of an EXTENSION collection: this private
+ * Optional, in a limited rollout: a new `extends` is refused at submit, on the
+ * git-push path and at approve unless the platform has enabled extensions for
+ * the account that submitted the version. The source of an EXTENSION collection: this private
  * collection's document under key `k` extends the viewer's document under the
  * same key `k` in `from`'s collection `collection`, and a reader merges the two
  * on read (the source's value wins a property both hold;
@@ -3907,11 +3912,14 @@ export interface BlockStoragePrivateCollectionDeclaration {
   migrations?: BlockStorageMigrationOp[];
   /** Limited rollout — see {@link BlockStorageSharedCollectionDeclaration.hook}. */
   hook?: BlockStorageCollectionHook;
-  /** RESERVED — see {@link BlockStorageSharedCollectionDeclaration.readHook}. */
+  /** Limited rollout — see {@link BlockStorageSharedCollectionDeclaration.readHook}. */
   readHook?: BlockStorageCollectionReadHook;
   /**
-   * RESERVED — makes this collection an EXTENSION of another app's collection;
-   * see {@link BlockStorageCollectionExtends}. Private collections of kind
+   * Optional, in a limited rollout: a new `extends` is refused at submit, on
+   * the git-push path and at approve unless the platform has enabled extensions
+   * for the account that submitted the version. Makes this collection an
+   * EXTENSION of another app's collection; see
+   * {@link BlockStorageCollectionExtends}. Private collections of kind
    * `'docs'` only (the canonical refuses it with `kind` `'log'`, and it does
    * not exist on a shared collection).
    */
@@ -4075,16 +4083,20 @@ export interface BlockStorageSharedCollectionDeclaration {
    */
   migrations?: BlockStorageMigrationOp[];
   /**
-   * In a limited rollout — civitai.com accepts a new or changed hook only from
-   * authors the rollout includes, and refuses it otherwise. A permission hook that decides, for every
+   * Optional, in a limited rollout: a new or changed hook is refused at submit,
+   * on the git-push path and at approve unless the platform has enabled hooks
+   * for the account that submitted the version; a hook kept exactly as approved
+   * is accepted. A permission hook that decides, for every
    * write to this collection, whether it is allowed — see
    * {@link BlockStorageCollectionHook}. Allowed on every collection kind,
    * private and shared alike.
    */
   hook?: BlockStorageCollectionHook;
   /**
-   * RESERVED — civitai.com refuses this field until read hooks are enabled, so
-   * do not declare it yet. A read hook that shapes what a viewer is served when
+   * Optional, in a limited rollout: a new or changed read hook is refused at
+   * submit, on the git-push path and at approve unless the platform has enabled
+   * read hooks for the account that submitted the version; a read hook kept
+   * exactly as approved is accepted. A read hook that shapes what a viewer is served when
    * they read this collection — see {@link BlockStorageCollectionReadHook}.
    * Allowed on every collection kind, but never beside `registry` (the
    * canonical refuses the pair).
