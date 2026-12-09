@@ -58,7 +58,7 @@
   "dependencies": {
     "@civitai/app-sdk": "^0.101.1",
     "@civitai/components": "^0.13.1",
-    "@civitai/sdk": "^0.39.0",
+    "@civitai/sdk": "^0.40.0",
     "@civitai/theme": "^0.5.2"
   },
   "devDependencies": {
