@@ -1,7 +1,7 @@
 {
   "source": "civitai/civitai src/components/AppBlocks/hostHandlerParity.ts",
-  "capturedFrom": "ded983ddca",
-  "capturedAt": "2026-11-17",
+  "capturedFrom": "f59c8c1271",
+  "capturedAt": "2026-12-09",
   "messages": {
     "APP_STORAGE_DELETE": {
       "request": true,
@@ -427,17 +427,22 @@
       "request": true,
       "reply": "IMAGE_UPLOAD_RESULT",
       "replyKeys": [
-        "selected"
+        "selected",
+        "shared"
       ],
       "optionalReplyKeys": [
-        "selected"
+        "selected",
+        "shared"
       ],
       "replyKeysFrom": "inventory",
       "framing": "legacy",
       "errorKeys": [
-        "error"
+        "error",
+        "shared"
       ],
-      "optionalErrorKeys": [],
+      "optionalErrorKeys": [
+        "shared"
+      ],
       "errorKeysFrom": "inventory",
       "failure": "string"
     },
@@ -470,6 +475,22 @@
         "expiresAt",
         "results"
       ],
+      "replyKeysFrom": "inventory",
+      "framing": "legacy",
+      "errorKeys": [
+        "error"
+      ],
+      "optionalErrorKeys": [],
+      "errorKeysFrom": "inventory",
+      "failure": "string"
+    },
+    "OPEN_REMIX_PREVIEW": {
+      "request": true,
+      "reply": "REMIX_PREVIEW_RESULT",
+      "replyKeys": [
+        "opened"
+      ],
+      "optionalReplyKeys": [],
       "replyKeysFrom": "inventory",
       "framing": "legacy",
       "errorKeys": [
@@ -939,6 +960,22 @@
       "errorKeysFrom": "inventory",
       "failure": "string"
     },
+    "SUBMIT_REMIX_APP": {
+      "request": true,
+      "reply": "REMIX_SUBMIT_RESULT",
+      "replyKeys": [
+        "result"
+      ],
+      "optionalReplyKeys": [],
+      "replyKeysFrom": "inventory",
+      "framing": "legacy",
+      "errorKeys": [
+        "error"
+      ],
+      "optionalErrorKeys": [],
+      "errorKeysFrom": "inventory",
+      "failure": "string"
+    },
     "SUBMIT_WORKFLOW": {
       "request": true,
       "reply": "WORKFLOW_SUBMITTED",
@@ -956,6 +993,23 @@
     "TRACK_EVENT": {
       "request": false,
       "reply": ""
+    },
+    "VALIDATE_REMIX_SPEC": {
+      "request": true,
+      "reply": "REMIX_SPEC_RESULT",
+      "replyKeys": [
+        "on",
+        "validation"
+      ],
+      "optionalReplyKeys": [],
+      "replyKeysFrom": "inventory",
+      "framing": "legacy",
+      "errorKeys": [
+        "error"
+      ],
+      "optionalErrorKeys": [],
+      "errorKeysFrom": "inventory",
+      "failure": "string"
     },
     "VIEWER_ACTIVITY": {
       "request": false,
