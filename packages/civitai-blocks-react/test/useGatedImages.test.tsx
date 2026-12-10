@@ -291,6 +291,19 @@ describe('isValidImagesResult (defense-in-depth)', () => {
     expect(isValidImagesResult({ requestId: 'r', result: { images: [zeroLevel] } })).toBe(true);
   });
 
+  it('ACCEPTS a rated entry with `reason: above_app_rating`', () => {
+    const own: BlockGatedImage = { ...VISIBLE, nsfwLevel: 16, contentRating: 'x', reason: 'above_app_rating' };
+    expect(isValidImagesResult({ requestId: 'r', result: { images: [own, HIDDEN] } })).toBe(true);
+  });
+
+  it('REJECTS a `ratingPending` entry that also carries a reason', () => {
+    const contradictory = { ...PENDING_LITERAL, reason: 'above_app_rating' };
+    expect(isValidImagesResult({ requestId: 'r', result: { images: [contradictory] } })).toBe(false);
+    // An unknown reason is not a rating claim this client knows, so it does not fail the batch.
+    const future = { ...PENDING_LITERAL, reason: 'some_future_reason' };
+    expect(isValidImagesResult({ requestId: 'r', result: { images: [future] } })).toBe(true);
+  });
+
   it('REJECTS a reply with neither result nor error', () => {
     expect(isValidImagesResult({ requestId: 'r' })).toBe(false);
   });
@@ -324,6 +337,17 @@ describe('projectInboundPayload (the hidden-entry allowlist)', () => {
     // Identity: the common path must neither allocate nor perturb the object.
     expect(projected).toBe(payload);
     expect(firstImage(projected)).toBe(VISIBLE);
+  });
+
+  it('keeps a known `reason` on a VISIBLE entry and drops an unknown one', () => {
+    const known = { ...VISIBLE, reason: 'above_app_rating' };
+    const knownPayload = { requestId: 'r', result: { images: [known] } };
+    expect(projectInboundPayload('IMAGES_RESULT', knownPayload)).toBe(knownPayload);
+
+    const unknown = { ...VISIBLE, reason: 'some_future_reason' };
+    const payload = { requestId: 'r', result: { images: [unknown] } };
+    expect(isValidImagesResult(payload)).toBe(true);
+    expect(firstImage(projectInboundPayload('IMAGES_RESULT', payload))).toEqual(VISIBLE);
   });
 
   it('returns an already-clean HIDDEN entry by identity', () => {

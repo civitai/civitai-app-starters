@@ -23,7 +23,9 @@ export interface UseGatedImages {
    *    `width`/`height` for grid layout. 🔴 TWO SHAPES. A RATED image also carries
    *    `nsfwLevel` + `contentRating`. The viewer's OWN image that nothing has
    *    rated yet carries `ratingPending: true` and NEITHER — render a "still
-   *    processing" affordance, and NEVER substitute a default rating.
+   *    processing" affordance, and NEVER substitute a default rating. The
+   *    viewer's OWN published image rated above the app's content rating
+   *    carries `reason: 'above_app_rating'`: only its author sees it.
    *  - `status: 'hidden'` — the image exists but is withheld from THIS viewer
    *    (above ceiling / flagged / scan-refused, or someone else's not-yet-rated
    *    image): NO `url` is ever returned, so the block MUST render a

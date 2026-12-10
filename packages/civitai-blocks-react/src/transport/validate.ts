@@ -1436,6 +1436,7 @@ export function isValidPublishResult(p: unknown): boolean {
 }
 
 const GATED_IMAGE_STATUSES = new Set<string>(['visible', 'hidden']);
+const GATED_IMAGE_REASONS = new Set<unknown>(['above_app_rating']);
 
 /**
  * Shape-check ONE {@link import('@civitai/app-sdk/blocks').BlockGatedImage} entry.
@@ -1489,6 +1490,9 @@ function isValidGatedImage(img: unknown): boolean {
       // The pending shape: the marker is EXACTLY `true`, and no rating is claimed.
       if (img.ratingPending !== true) return false;
       if (hasLevel || hasRating) return false;
+      // `above_app_rating` is a claim about a rating, which a pending image has not got.
+      // An unknown reason is left to `projectGatedImage`, which drops it.
+      if (GATED_IMAGE_REASONS.has(img.reason)) return false;
       return true;
     }
     // The rated shape: both fields, both well-formed.
@@ -1510,7 +1514,7 @@ function isValidGatedImage(img: unknown): boolean {
 /**
  * Narrow ONE already-validated gated-image entry to the keys its `status`
  * permits: a `hidden` entry becomes exactly `{ imageId, status }`; a `visible`
- * entry is returned unchanged.
+ * entry is returned unchanged except that an unknown `reason` is dropped.
  *
  * 🔴 THIS IS WHERE THE `hidden` ALLOWLIST ACTUALLY LIVES. `isValidGatedImage`
  * bans one spelling (`url`); this drops every key that is not `imageId` or
@@ -1541,6 +1545,14 @@ function isValidGatedImage(img: unknown): boolean {
  */
 function projectGatedImage(img: unknown): unknown {
   if (!isObject(img)) return img;
+  if (img.status === 'visible') {
+    // An unknown `reason` (a newer host) is dropped, not rejected, for the same
+    // forward-compat reason as below.
+    if (!('reason' in img) || img.reason === undefined || GATED_IMAGE_REASONS.has(img.reason)) {
+      return img;
+    }
+    return withoutKeys(img, ['reason']);
+  }
   if (img.status !== 'hidden') return img;
   const keys = Object.keys(img);
   if (keys.length === 2 && 'imageId' in img && 'status' in img) return img;
