@@ -1491,7 +1491,8 @@ function isValidGatedImage(img: unknown): boolean {
       if (img.ratingPending !== true) return false;
       if (hasLevel || hasRating) return false;
       // `above_app_rating` is a claim about a rating, which a pending image has not got.
-      if ('reason' in img && img.reason !== undefined) return false;
+      // An unknown reason is left to `projectGatedImage`, which drops it.
+      if (GATED_IMAGE_REASONS.has(img.reason)) return false;
       return true;
     }
     // The rated shape: both fields, both well-formed.

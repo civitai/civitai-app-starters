@@ -299,6 +299,9 @@ describe('isValidImagesResult (defense-in-depth)', () => {
   it('REJECTS a `ratingPending` entry that also carries a reason', () => {
     const contradictory = { ...PENDING_LITERAL, reason: 'above_app_rating' };
     expect(isValidImagesResult({ requestId: 'r', result: { images: [contradictory] } })).toBe(false);
+    // An unknown reason is not a rating claim this client knows, so it does not fail the batch.
+    const future = { ...PENDING_LITERAL, reason: 'some_future_reason' };
+    expect(isValidImagesResult({ requestId: 'r', result: { images: [future] } })).toBe(true);
   });
 
   it('REJECTS a reply with neither result nor error', () => {
