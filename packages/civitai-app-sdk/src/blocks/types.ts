@@ -4809,6 +4809,10 @@ export interface AppWorkflow {
  *        (`nsfwLevel`/`contentRating`/`url`, plus `width`/`height` for layout);
  *      · an image NOTHING HAS RATED YET, returned ONLY to its own author, with
  *        `ratingPending: true` and NEITHER `nsfwLevel` NOR `contentRating`.
+ *    A rated image can also carry `reason: 'above_app_rating'`. The host sends it
+ *    ONLY to the image's author, on their own published image rated above the
+ *    app's content rating. Every other viewer gets `hidden` for that image, so
+ *    the author can be told why nobody else sees it.
  *  - `status: 'hidden'` — the image EXISTS but is withheld from THIS viewer
  *    (above their browsing ceiling, flagged, scan-refused, or — for everyone who
  *    is not its author — not yet rated). NO `url` is ever returned; the block
@@ -4857,6 +4861,12 @@ export type BlockGatedImage =
       height: number | null;
       /** Present ONLY on the viewer's OWN image that nothing has rated yet. */
       ratingPending?: true;
+      /**
+       * Present ONLY on the viewer's OWN published image rated above the app's
+       * content rating: every other viewer gets `hidden` for it. Never alongside
+       * `ratingPending`.
+       */
+      reason?: 'above_app_rating';
     }
   | {
       imageId: number;
