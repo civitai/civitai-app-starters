@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { chatConfig, configureChat, onSite, outputTokenCap } from './config.js';
+import { chatConfig, configureChat, onSite, ORCH_URL, orchestrationUrl, outputTokenCap } from './config.js';
 import { ModelDirectory } from './store/models.js';
 
 describe('outputTokenCap', () => {
@@ -51,5 +51,34 @@ describe('links to civitai.com or civitai.red', () => {
     expect((await models.get(7)).href).toBe('https://civitai.com/models/7');
     allowMature = true;
     expect((await models.get(7)).href).toBe('https://civitai.red/models/7');
+  });
+});
+
+describe('the orchestrator address', () => {
+  afterEach(() => {
+    configureChat({ orchestrationUrl: ORCH_URL });
+    chatConfig.orchestrationMcpUrl = undefined as never;
+  });
+
+  it('defaults to the public orchestrator and its /mcp/v2', () => {
+    expect(orchestrationUrl()).toBe('https://orchestration.civitai.com');
+    expect(chatConfig.orchestrationMcpUrl).toBe('https://orchestration.civitai.com/mcp/v2');
+  });
+
+  it("moves the MCP server with orchestrationUrl, without the base's trailing slashes", () => {
+    configureChat({ orchestrationUrl: 'https://chat.example/api/orchestration//' });
+    expect(orchestrationUrl()).toBe('https://chat.example/api/orchestration');
+    expect(chatConfig.orchestrationMcpUrl).toBe('https://chat.example/api/orchestration/mcp/v2');
+  });
+
+  it('keeps an orchestrationMcpUrl the page set, whichever was set first', () => {
+    configureChat({ orchestrationMcpUrl: 'https://mcp.example/v2' });
+    configureChat({ orchestrationUrl: 'https://chat.example/api/orchestration' });
+    expect(chatConfig.orchestrationMcpUrl).toBe('https://mcp.example/v2');
+  });
+
+  it('keeps a path as it is with no page to take it against', () => {
+    configureChat({ orchestrationUrl: '/api/orchestration/' });
+    expect(orchestrationUrl()).toBe('/api/orchestration');
   });
 });

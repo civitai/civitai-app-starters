@@ -1,4 +1,4 @@
-import type { AppClient } from '@civitai/sdk';
+import type { AppClient, OrchestrationClient } from '@civitai/sdk';
 import type { LanguageModel, ToolSet } from 'ai';
 
 import { Agent } from './agent/agent.js';
@@ -11,7 +11,7 @@ import { ChatFund } from './agent/fund.js';
 import { viewerId } from './auth/viewer.js';
 import { buildModelList, ModelCatalog, type ChatModelEntry } from './agent/model-list.js';
 import { authedFetch, createAssistantModel } from './agent/provider.js';
-import { chatConfig, outputTokenCap, siteUrl } from './config.js';
+import { chatConfig, ORCH_URL, orchestrationUrl, outputTokenCap, siteUrl } from './config.js';
 import { createMcpConnection, signedInOrAnonymous, type McpConnection } from './mcp/clients.js';
 import { McpServerPool, type ChatMcpOptions, type ChatMcpServer } from './mcp/servers.js';
 import { createOrchestrationApi, type OrchestrationApi } from './orchestration/api.js';
@@ -158,6 +158,8 @@ export class ChatSession extends EventTarget {
   /** With `runner: 'remote'`, a store-only one. */
   readonly backend: ChatBackend | ChatStoreBackend | undefined;
   readonly api: OrchestrationApi;
+  /** Submits, lists and cancels workflows on the orchestrator `configureChat({ orchestrationUrl })` names. */
+  readonly workflows: Pick<OrchestrationClient, 'submitWorkflow' | 'queryWorkflows' | 'cancelWorkflow'>;
   /** The viewer's free allowance for chat replies. */
   readonly freeTier: FreeTier;
   /** The viewer's prepaid Buzz for replies once the free ones run out; none with a `backend` or a remote runner. */
@@ -206,6 +208,9 @@ export class ChatSession extends EventTarget {
     this.#options = options;
     this.settings = loadSettings(settingsKey(options.scope));
     this.api = createOrchestrationApi(app);
+    // `app.orchestration` goes where the page's initialize() pointed it, which the chat cannot read:
+    // with a base of the page's own, the chat sends these through its own client instead.
+    this.workflows = backend || orchestrationUrl() === ORCH_URL ? app.orchestration : this.api;
     this.freeTier = new FreeTier(() => (backend ? Promise.resolve({ enabled: false, models: [] }) : this.api.getFreeTier()));
     const viewer = () =>
       (this.#viewer ??= viewerId(app).catch((error: unknown) => {
@@ -235,13 +240,13 @@ export class ChatSession extends EventTarget {
     });
     this.jobs = new JobManager({
       api: this.api,
-      cancelWorkflow: (id) => app.orchestration.cancelWorkflow(id),
+      cancelWorkflow: (id) => this.workflows.cancelWorkflow(id),
       mcp: this.orchestrationMcp,
       resolveArgs: (args) => this.resolveArgs(args),
       decide: (price) => decide(price, this.settings.autoRunLimit),
       hideMatureContent: () => !this.settings.allowMature,
       findWorkflows: async (tags) =>
-        (await app.orchestration.queryWorkflows({ tags, take: 10 })).items,
+        (await this.workflows.queryWorkflows({ tags, take: 10 })).items,
     });
     this.panels = new PanelManager({
       jobs: this.jobs,
@@ -258,7 +263,7 @@ export class ChatSession extends EventTarget {
           ...(remote ? { remote: { patch: (id, patch) => remote.patch(id, patch) } } : {}),
         })
       : new ThreadStore({
-          orchestration: app.orchestration,
+          orchestration: this.workflows,
           api: this.api,
           hideMatureContent: () => !this.settings.allowMature,
           scope: options.scope,
@@ -604,12 +609,12 @@ export class ChatSession extends EventTarget {
     return new StreamingTranscript(
       {
         open: async (input) => {
-          const workflow = await this.app.orchestration.submitWorkflow({ steps: [{ $type: 'liveTranscription', input }] } as never);
+          const workflow = await this.workflows.submitWorkflow({ steps: [{ $type: 'liveTranscription', input }] } as never);
           const output = (workflow.steps?.[0] as { output?: { inputUrl?: string; transcriptUrl?: string } } | undefined)?.output;
           if (!workflow.id || !output?.inputUrl || !output.transcriptUrl) throw new Error('Live transcription did not start.');
           return { workflowId: workflow.id, inputUrl: output.inputUrl, transcriptUrl: output.transcriptUrl };
         },
-        cancel: (id) => this.app.orchestration.cancelWorkflow(id),
+        cancel: (id) => this.workflows.cancelWorkflow(id),
         language,
       },
       onChange,
@@ -634,14 +639,14 @@ export class ChatSession extends EventTarget {
   }
 
   async #openLive(step: { $type: string; input: object }): Promise<LiveSession> {
-    const workflow = await this.app.orchestration.submitWorkflow({ steps: [step] } as never);
+    const workflow = await this.workflows.submitWorkflow({ steps: [step] } as never);
     const socketUrl = (workflow.steps?.[0] as { output?: { socketUrl?: string } } | undefined)?.output?.socketUrl;
     if (!workflow.id || !socketUrl) throw new Error(`${step.$type} did not start.`);
     return { workflowId: workflow.id, socketUrl };
   }
 
   cancelWorkflow(workflowId: string): void {
-    void this.app.orchestration.cancelWorkflow(workflowId).catch(() => undefined);
+    void this.workflows.cancelWorkflow(workflowId).catch(() => undefined);
   }
 
   /**
