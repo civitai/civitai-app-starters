@@ -35,6 +35,7 @@ export {
   TURN_TAG,
   conversationTag,
   scopeTag,
+  type BuzzAccount,
   type ChatConfig,
   type ChatModelOption,
 } from './config.js';

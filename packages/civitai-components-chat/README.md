@@ -412,6 +412,7 @@ and the `CivitaiChat` class in the published types), and the types name what eac
 | `can-sign-out` | Shows Sign out in settings (with `full-page`); the chat then emits `cvt-sign-out`. |
 | `examples` | What an empty chat offers to start from, in place of the built-in ones (property only). On a host `backend` only these show, never the built-in ones. See [The empty chat](#the-empty-chat). |
 | `voice-conversation` | Offers a hands-free spoken conversation (also `voiceConversation`); see [Talking with the assistant](#talking-with-the-assistant). Off by default, and never offered with a host `backend` (even one with its own `transcribe`). |
+| `no-files` | Takes no files from the viewer (also `noFiles`): no add-file button, nothing can be dropped on the chat or pasted into it, and `addFiles()` does nothing. The built-in examples that open the file picker are left out, and so are the page's own `examples` with `wantsFile`. Files the chat already holds (a generated picture, say) can still be used in a message. Off by default. |
 | `placeholder` | The message box's hint while it is empty, in place of the built-in "Ask for a picture, a video, a song… or anything about Civitai" (or "Ask anything" on a host `backend`). Set back to `undefined` (or the attribute removed), the built-in returns; an empty string shows no hint. |
 
 Methods: `send(text)`, `compose(text)` (fills the message box), `giveBack(text)` (see
@@ -1049,7 +1050,8 @@ each `{ id, label, note }`; none by default, e.g. `configureChat({ models: [{ id
 label: 'GLM 5.3 Flash', note: 'Follows instructions closely.' }] })`), `modelsOnly` (offer only `model`
 and `models`: the model button shows for every viewer, with no Premium models setting, lists only
 those with each one's `note`, loads no other list and takes no typed id, and a chat saved with any
-other model replies with `model`; for a page whose server accepts only those ids), `orchestrationMcpUrl`, `siteMcpUrl`, `autoRunLimit` (the Buzz a new viewer's
+other model replies with `model`; for a page whose server accepts only those ids), `orchestrationUrl` and
+`orchestrationMcpUrl` (see [The orchestrator's address](#the-orchestrators-address)), `siteMcpUrl`, `autoRunLimit` (the Buzz a new viewer's
 generations may cost before the chat asks) and `maxOutputTokens` (the most tokens one step of a
 reply may write, its reasoning and tool-call arguments included, such as a file it writes; default
 16,384, kept within 1,024 to 32,768) and `maxSteps` (the most steps, each one paid model request,
@@ -1059,6 +1061,17 @@ its last step) are the settings. A reply's last allowed step
 cannot call tools and must say where things stand; a reply that used every step ends with **Continue**,
 which asks the assistant to carry on. In Settings the viewer may set their own **Longest reply step**
 (`maxOutputTokens`), which wins over the page's; conversation titles always use the default model.
+
+`buzzAccounts` names the Buzz accounts the page's runs are paid from, in the order they are drained:
+civitai.com charges `['blue', 'green']`, civitai.red `['blue', 'yellow']`. Unset (the default), prices
+show as before. Set, every price before a run names them: the generation card's price and its
+"Costs about 57 Buzz from Blue, then Green. Make it?", the not-enough-Buzz note, and a panel's Run
+button ("Run · ≈ 57 Buzz · Blue, then Green"). A finished run whose workflow records what it took says
+what paid instead of the quote: "Paid 150 · Blue", or across accounts "Paid 150 · 100 Blue + 50 Green"
+(a run that records nothing keeps the price). The assistant is told the order too (`buzzAccounts` beside
+`estimatedBuzz` in a run's or panel's result), so it can say it in words. Each account name on the card
+is its own part, `buzz-account buzz-account-<account>`, for the page to colour; the name is always in
+the text, so colour is never all that tells them apart.
 
 Each chat has its own model. The button beside the add-file button shows it and opens a searchable
 list: the default, `models`, the orchestrator's own models, and the OpenRouter models the
@@ -1129,6 +1142,30 @@ the orchestrator's `transcription` step, run through `run_step` (about 1 Buzz a 
 sends it once the last words are back. Recordings stop by themselves after two minutes. On a host
 `backend`, phrases go to its own [`transcribe`](#your-own-speech-to-text) instead, and only with one
 is the microphone offered.
+
+### The orchestrator's address
+
+`orchestrationUrl` (default `https://orchestration.civitai.com`) is where every request the chat makes
+to the orchestrator goes, so a page can send them through its own origin:
+
+```ts
+configureChat({ orchestrationUrl: '/api/orchestration' }); // before the chat starts
+```
+
+A path is taken against the page's own address. Under it the chat calls `/v1/chat/completions` and
+`/v1/models` (replies and the model list), `/v2/consumer/workflows…` (saving and listing chats,
+generations, live voice sessions, stopping a workflow), `/v2/consumer/blobs…` (uploads and fresh file
+links), `/v2/consumer/funds…` (the chat balance) and `/v2/consumer/free-tier`, each with the viewer's
+token in `Authorization`, and `/mcp/v2`: `orchestrationMcpUrl` is `${orchestrationUrl}/mcp/v2` unless
+set. Whatever answers there must pass each request on unchanged, streamed replies included.
+
+With `orchestrationUrl` set, the chat sends its workflow calls through its own client rather than the
+`app`'s `app.orchestration` (which goes where the page's `initialize()` pointed it), so the page need
+not pass the same address to `initialize()`, though its own calls through `app.orchestration` go only
+where that says. Not under `orchestrationUrl`: the addresses the orchestrator itself hands back (an
+upload's presigned link, a live voice session's socket and audio links, the generated files), the
+site's MCP server (`siteMcpUrl`), what the `app` asks the Civitai site (who the viewer is, posting),
+OpenRouter's public model list, and the speech model a spoken conversation loads from its CDN.
 
 ### Talking with the assistant
 

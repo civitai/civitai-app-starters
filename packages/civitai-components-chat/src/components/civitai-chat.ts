@@ -45,7 +45,7 @@ import type { MediaKind } from './lib/media.js';
 
 import { panelStyles } from './panel.styles.js';
 import type { ToolCallsMode } from './tool-calls.js';
-import type { Example as ChatExample } from './civitai-chat-welcome.js';
+import { EXAMPLES, type Example as ChatExample } from './civitai-chat-welcome.js';
 
 /** How long a send waits for the viewer to answer the Buzz permission request before it counts as not given. */
 const GRANT_WAIT_MS = 2 * 60_000;
@@ -236,6 +236,7 @@ export class CivitaiChat extends LitElement {
     examples: { attribute: false },
     placeholder: {},
     voiceConversation: { type: Boolean, attribute: 'voice-conversation' },
+    noFiles: { type: Boolean, attribute: 'no-files' },
     userName: { state: true },
     uploads: { state: true },
     refs: { state: true },
@@ -385,6 +386,11 @@ export class CivitaiChat extends LitElement {
    * own `transcribe`: it runs on Civitai's live speech services.
    */
   declare voiceConversation: boolean;
+  /**
+   * Takes no files from the viewer: no add-file button, nothing can be dropped or pasted in,
+   * `addFiles()` does nothing, and the examples that open the file picker are left out.
+   */
+  declare noFiles: boolean;
   declare userName: string;
   declare uploads: PendingUpload[];
   declare refs: Attachment[];
@@ -484,6 +490,7 @@ export class CivitaiChat extends LitElement {
     this.layout = 'auto';
     this.canSignOut = false;
     this.voiceConversation = false;
+    this.noFiles = false;
     this.userName = '';
     this.uploads = [];
     this.refs = [];
@@ -1931,11 +1938,16 @@ export class CivitaiChat extends LitElement {
     if (composer && !composer.draft && !this.dictating) composer.draft = text;
   }
 
+  /** The page's examples, or with `noFiles` the built-in ones too, without those that open the file picker. */
+  #examples(): readonly ChatExample[] | undefined {
+    return this.noFiles ? (this.examples ?? EXAMPLES).filter((example) => !example.wantsFile) : this.examples;
+  }
+
   /** Adds files to the next message, uploading them right away. */
   addFiles(files: File[]): void {
     const session = this.#session;
     // Files are uploaded to Civitai's orchestrator, which a chat on a backend does not use.
-    if (this.backend || session?.backend) return;
+    if (this.noFiles || this.backend || session?.backend) return;
     if (!session) {
       void this.#signInThen(() => this.addFiles(files));
       return;
@@ -2100,6 +2112,7 @@ export class CivitaiChat extends LitElement {
             accept=${ACCEPT_ATTRIBUTE}
             max-size=${MAX_UPLOAD_BYTES}
             multiple
+            ?disabled=${this.noFiles}
             @files=${(e: CustomEvent<{ files: File[] }>) => this.addFiles(e.detail.files)}
           >
             <header class="cvt-topbar">
@@ -2108,7 +2121,7 @@ export class CivitaiChat extends LitElement {
               ${signInButton('Sign in')}
             </header>
             <civitai-chat-welcome
-              .examples=${this.examples}
+              .examples=${this.#examples()}
               ?account-billed=${this.runner === 'remote'}
               @cvt-example=${(e: CustomEvent<ChatExample>) =>
                 void this.#composer().then((composer) => {
@@ -2129,6 +2142,7 @@ export class CivitaiChat extends LitElement {
                 .commands=${this.#commands()}
                 .placeholder=${this.placeholder ?? DEFAULT_PLACEHOLDER}
                 ?running=${this.signingIn}
+                ?no-files=${this.noFiles}
                 @cvt-send=${(e: CustomEvent<{ text: string }>) => void this.#fromComposer(e.detail.text)}
                 @cvt-stop=${() => this.#cancelSignIn()}
                 @cvt-files=${(e: CustomEvent<{ files: File[] }>) => this.addFiles(e.detail.files)}
@@ -2242,7 +2256,7 @@ export class CivitaiChat extends LitElement {
             accept=${ACCEPT_ATTRIBUTE}
             max-size=${MAX_UPLOAD_BYTES}
             multiple
-            ?disabled=${hosted}
+            ?disabled=${hosted || this.noFiles}
             @files=${(e: CustomEvent<{ files: File[] }>) => {
               this.addFiles(e.detail.files);
               void this.#composer().then((composer) => composer?.focus());
@@ -2291,7 +2305,7 @@ export class CivitaiChat extends LitElement {
                   ?plain=${hosted}
                   ?account-billed=${this.runner === 'remote'}
                   thread-end
-                  .examples=${this.examples}
+                  .examples=${this.#examples()}
                   @cvt-example=${(e: CustomEvent<ChatExample>) =>
                     void this.#composer().then((composer) => {
                       if (!composer) return;
@@ -2324,7 +2338,7 @@ export class CivitaiChat extends LitElement {
             ?talk=${this.voiceConversation && dictation === 'civitai'}
             .conversation=${this.conversation}
             .placeholder=${this.placeholder ?? (hosted ? 'Ask anything' : DEFAULT_PLACEHOLDER)}
-            ?no-files=${hosted}
+            ?no-files=${hosted || this.noFiles}
             ?transcribing=${this.transcribing}
             .heard=${this.heard}
             .voiceLanguage=${voiceLanguage(session.settings.voiceLanguage)}

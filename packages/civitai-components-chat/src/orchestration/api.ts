@@ -1,6 +1,6 @@
-import { ApiError, isTerminal, type AppClient, type Workflow } from '@civitai/sdk';
+import { ApiError, isTerminal, type AppClient, type OrchestrationClient, type Workflow } from '@civitai/sdk';
 
-import { ORCH_URL } from '../config.js';
+import { orchestrationUrl } from '../config.js';
 import type { FreeTierStatus } from '../agent/free-tier.js';
 import type { FundStatus } from '../agent/fund.js';
 
@@ -24,7 +24,7 @@ export interface ReadOptions extends SendOptions {
   hideMatureContent?: boolean;
 }
 
-export interface OrchestrationApi {
+export interface OrchestrationApi extends Pick<OrchestrationClient, 'submitWorkflow' | 'cancelWorkflow' | 'queryWorkflows'> {
   getWorkflow(workflowId: string, opts?: ReadOptions & { wait?: number; until?: 'completion' | 'change' }): Promise<Workflow>;
   watchWorkflow(workflowId: string, opts?: ReadOptions): AsyncGenerator<Workflow, void, undefined>;
   updateWorkflow(workflowId: string, patch: { metadata?: unknown; tags?: string[] }, opts?: SendOptions): Promise<void>;
@@ -46,7 +46,8 @@ export interface OrchestrationApi {
   refundFund(fundId: string, opts?: SendOptions): Promise<FundStatus>;
 }
 
-export function createOrchestrationApi(app: AppClient, baseUrl = ORCH_URL, doFetch: typeof fetch = fetch.bind(globalThis)): OrchestrationApi {
+/** `baseUrl` is read once, here: `configureChat({ orchestrationUrl })` unless given. */
+export function createOrchestrationApi(app: Pick<AppClient, 'getToken'>, baseUrl = orchestrationUrl(), doFetch: typeof fetch = fetch.bind(globalThis)): OrchestrationApi {
   const url = (path: string) => `${baseUrl}/${path}`;
 
   async function authed(input: string, init: RequestInit & { signal?: AbortSignal }): Promise<Response> {
@@ -105,6 +106,12 @@ export function createOrchestrationApi(app: AppClient, baseUrl = ORCH_URL, doFet
   }
 
   return {
+    // As @civitai/sdk's orchestration client sends them, on this base URL.
+    submitWorkflow: (template, { wait, signal } = {}) => json('POST', `${WORKFLOWS}${queryString({ wait })}`, { body: template, signal }),
+    async cancelWorkflow(workflowId, { signal } = {}) {
+      await json('PUT', `${WORKFLOWS}/${encodeURIComponent(workflowId)}`, { body: { status: 'canceled' }, signal });
+    },
+    queryWorkflows: (query = {}, { signal } = {}) => json('GET', `${WORKFLOWS}${queryString(query as Record<string, unknown>)}`, { signal }),
     getWorkflow,
     watchWorkflow,
     async updateWorkflow(workflowId, patch, opts) {
@@ -150,6 +157,17 @@ export function createOrchestrationApi(app: AppClient, baseUrl = ORCH_URL, doFet
       return response.url;
     },
   };
+}
+
+const WORKFLOWS = 'v2/consumer/workflows';
+
+/** `?key=value&…`, an array as the key repeated, with unset values left out; `''` when nothing is set. */
+function queryString(query: Record<string, unknown>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    for (const item of Array.isArray(value) ? value : [value]) if (item != null) params.append(key, String(item));
+  }
+  return params.size > 0 ? `?${params}` : '';
 }
 
 const HELD_READ_SECONDS = 20;

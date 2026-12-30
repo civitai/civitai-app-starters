@@ -1,10 +1,12 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 
+import { chatConfig } from '../config.js';
 import type { GenerationJob, JobState } from '../orchestration/job.js';
 import { MODEL_INPUT, type Panel } from '../panels/panel.js';
 import { layoutRows, type PanelInput } from '../panels/spec.js';
 import type { Attachment } from '../types.js';
+import { accountOrder } from '../ux/buzz-accounts.js';
 
 const PICKER_IMAGES = 12;
 // Wider sets scroll sideways in a segmented control; a select shows them all.
@@ -40,7 +42,8 @@ export function panelFields(panel: Panel, files: () => Attachment[], options: Fi
 
 export function runButton(panel: Panel): TemplateResult {
   const label = panel.spec.button ?? 'Run';
-  const price = panel.asks ? '' : panel.quoting ? ' · checking price…' : panel.price ? ` · ≈ ${panel.price.variable ? 'from ' : ''}${panel.price.total.toLocaleString()} Buzz` : '';
+  const accounts = accountOrder(chatConfig.buzzAccounts);
+  const price = panel.asks ? '' : panel.quoting ? ' · checking price…' : panel.price ? ` · ≈ ${panel.price.variable ? 'from ' : ''}${panel.price.total.toLocaleString()} Buzz${accounts ? ` · ${accounts}` : ''}` : '';
   return html`<civitai-button ?disabled=${!panel.ready} @click=${() => void panel.run()}>${label}${price}</civitai-button>`;
 }
 

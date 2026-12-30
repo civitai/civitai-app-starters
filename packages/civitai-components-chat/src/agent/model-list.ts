@@ -1,4 +1,4 @@
-import { chatConfig, contextBudget, ORCH_URL, REQUEST_OVERHEAD_TOKENS, type ChatModelOption } from '../config.js';
+import { chatConfig, contextBudget, orchestrationUrl, REQUEST_OVERHEAD_TOKENS, type ChatModelOption } from '../config.js';
 
 /** OpenRouter's public model list: no key, and open to any origin. */
 export const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
@@ -175,7 +175,7 @@ export class ModelCatalog {
     const publicFetch = this.#deps.publicFetch ?? ((input, init) => globalThis.fetch(input, init));
     const [openRouter, orchestration] = await Promise.all([
       getJson(publicFetch, OPENROUTER_MODELS_URL),
-      getJson(this.#deps.orchestrationFetch, `${this.#deps.orchestrationUrl ?? ORCH_URL}/v1/models`),
+      getJson(this.#deps.orchestrationFetch, `${this.#deps.orchestrationUrl ?? orchestrationUrl()}/v1/models`),
     ]);
     // Only a full answer is kept; anything less is asked again the next time the picker opens.
     if (openRouter === null || orchestration === null) this.#loaded = null;

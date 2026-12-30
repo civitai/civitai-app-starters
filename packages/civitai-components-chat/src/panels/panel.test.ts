@@ -1,6 +1,7 @@
 import type { Workflow } from '@civitai/sdk';
 import { describe, expect, it, vi } from 'vitest';
 
+import { configureChat } from '../config.js';
 import { toolInfo } from '../orchestration/job.js';
 import { JobManager } from '../orchestration/jobs.js';
 import { controllable, flush, imageStep, toolResult, workflow } from '../test-support/fakes.js';
@@ -119,6 +120,19 @@ describe('panels', () => {
     await reloaded.call(UPDATE_PANEL, { panel: 'p1', values: { brand: 'Lark' } }, 'call_3');
     expect(reloaded.panels.get('p1')!.closed).toBe(false);
     expect(reloaded.panels.context()).toContain('"brand":"Lark"');
+  });
+
+  it('tells the assistant which accounts a run is paid from, only when the page named them', async () => {
+    const plain = await setup().call(OPEN_PANEL, { ...LOGO, values: { brand: 'Night Owl' } });
+    expect(plain).not.toHaveProperty('buzzAccounts');
+    configureChat({ buzzAccounts: ['blue', 'yellow'] });
+    try {
+      const result = await setup().call(OPEN_PANEL, { ...LOGO, values: { brand: 'Night Owl' } });
+      expect(result).toMatchObject({ estimatedBuzz: 12, buzzAccounts: ['blue', 'yellow'] });
+      expect((result as { note: string }).note).toContain('Each run costs about 12 Buzz from Blue, then Yellow.');
+    } finally {
+      configureChat({ buzzAccounts: [] });
+    }
   });
 
   it('opens a panel once a free price check accepts it, and tells the assistant its handle and price', async () => {

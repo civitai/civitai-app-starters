@@ -12,6 +12,7 @@ import { css, html, nothing, type PropertyDeclarations, type PropertyValues, typ
 
 import { DEFAULT_ACTIONS, type CardAction } from './actions.js';
 import { media, mediaSizes, type MediaKind } from './media.js';
+import { accountName, paidText, type Paid } from '../../ux/buzz-accounts.js';
 
 export { DEFAULT_ACTIONS, type CardAction };
 
@@ -47,6 +48,8 @@ export interface CardJob extends EventTarget {
   readonly request?: string;
   readonly state: CardState;
   readonly price: { total: number; variable: boolean } | null;
+  /** What paid for it, by account, once its workflow says; shown only with `buzzAccounts` set on the card. */
+  readonly paid?: Paid | null;
   readonly progress: number | null;
   readonly queued: number | null;
   readonly error?: { message: string; detail?: string };
@@ -227,10 +230,17 @@ export class CivitaiChatGenerationCard extends CivitaiElement {
     single: { type: Boolean, reflect: true },
     adjustable: { type: Boolean },
     raiseSteps: { attribute: false },
+    buzzAccounts: { attribute: false },
   };
 
   declare job?: CardJob;
   declare buyBuzzUrl: string;
+  /**
+   * The Buzz accounts the page's runs are paid from, in the order they are drained. Set, a price
+   * names them ("57 Buzz · Blue, then Green") and a finished run says which paid. Each name is its
+   * own part (`buzz-account buzz-account-blue`) for the page to colour; the name carries the meaning.
+   */
+  declare buzzAccounts: readonly string[];
   /** Which actions each result offers; each emits `media-action` with its id. */
   declare actions: Record<MediaKind, CardAction[]>;
   declare single: boolean;
@@ -253,6 +263,7 @@ export class CivitaiChatGenerationCard extends CivitaiElement {
     this.single = false;
     this.adjustable = false;
     this.raiseSteps = [];
+    this.buzzAccounts = [];
   }
 
   override disconnectedCallback(): void {
@@ -298,9 +309,19 @@ export class CivitaiChatGenerationCard extends CivitaiElement {
   }
 
   #price(): TemplateResult | typeof nothing {
+    const paid = this.buzzAccounts.length > 0 ? this.job?.paid : null;
+    if (paid) return html`<civitai-badge part="price paid" size="sm" variant="light">${paidText(paid)}</civitai-badge>`;
     const price = this.job?.price;
     if (!price || price.total === 0) return nothing;
-    return html`<civitai-badge part="price" size="sm" variant="light">${price.variable ? 'up to ' : ''}${price.total} Buzz</civitai-badge>`;
+    return html`<civitai-badge part="price" size="sm" variant="light">${price.variable ? 'up to ' : ''}${price.total} Buzz${this.#from(' · ')}</civitai-badge>`;
+  }
+
+  /** The accounts in order after `lead` ("Blue, then Green"), each name a part; nothing when none are set. */
+  #from(lead: string): TemplateResult | typeof nothing {
+    if (this.buzzAccounts.length === 0) return nothing;
+    return html`${lead}${this.buzzAccounts.map(
+      (account, index) => html`${index > 0 ? ', then ' : ''}<span part="buzz-account buzz-account-${account}">${accountName(account)}</span>`,
+    )}`;
   }
 
   #body(job: CardJob): TemplateResult {
@@ -309,7 +330,7 @@ export class CivitaiChatGenerationCard extends CivitaiElement {
         return html`<div class="status" role="status"><civitai-loader size="sm"></civitai-loader>Checking the price…</div>`;
       case 'awaiting_confirmation':
         return html`${this.#request(job)}<div class="status" role="status">
-            <span>${job.price ? html`Costs about <strong>${job.price.total} Buzz</strong>. Make it?` : 'Make it?'}</span>
+            <span>${job.price ? html`Costs about <strong>${job.price.total} Buzz</strong>${this.#from(' from ')}. Make it?` : 'Make it?'}</span>
           </div>
           <div class="row">
             <civitai-button part="confirm" size="sm" @click=${() => void job.confirm()}>Go ahead</civitai-button>
@@ -325,7 +346,7 @@ export class CivitaiChatGenerationCard extends CivitaiElement {
         return html`${this.#gallery(job)}${this.#unlock(job)}${this.adjustable ? html`<div class="row">${this.#adjust()}</div>` : nothing}`;
       case 'rejected':
         return html`<civitai-alert color="warning" part="error">
-          You don't have enough Buzz for this${job.price ? html` (about ${job.price.total})` : nothing}.
+          You don't have enough Buzz for this${job.price ? html` (about ${job.price.total}${this.#from(' from ')})` : nothing}.
           <div class="row"><a class="buy" part="buy" href=${this.buyBuzzUrl} target="_blank" rel="noopener">Get Buzz</a>${this.#adjust()}</div>
         </civitai-alert>`;
       case 'declined':

@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues, type TemplateResult } from 'lit';
 
+import { chatConfig } from '../config.js';
 import type { Panel } from '../panels/panel.js';
 import type { Attachment } from '../types.js';
 import type { CardAction } from './lib/civitai-chat-generation-card.js';
@@ -64,7 +65,7 @@ export class CivitaiChatPanel extends LightElement {
     if (!selected) return nothing;
     return html`<div class="cvt-panel-runs">
       ${panel.jobs.length > 1 ? runStrip(panel, selected, this.#thumbs) : nothing}
-      <civitai-chat-generation-card single .job=${selected} .actions=${this.actions}></civitai-chat-generation-card>
+      <civitai-chat-generation-card single .job=${selected} .actions=${this.actions} .buzzAccounts=${chatConfig.buzzAccounts ?? []}></civitai-chat-generation-card>
       ${reuseButton(panel, selected)}
     </div>`;
   }

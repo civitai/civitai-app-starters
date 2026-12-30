@@ -1,3 +1,7 @@
+import type { BuzzAccount } from './ux/buzz-accounts.js';
+
+export type { BuzzAccount };
+
 export const ORCH_URL = 'https://orchestration.civitai.com';
 export const SITE_URL = 'https://civitai.com';
 /** civitai.com shows safe content only; the same site with mature content is civitai.red. */
@@ -30,8 +34,21 @@ export interface ChatConfig {
    * with any other model replies with `model`. For a page whose server accepts only those ids.
    */
   modelsOnly?: boolean;
+  /**
+   * Where every orchestrator request of the chat goes: chat completions, the model list, workflows,
+   * uploads, the chat balance and live voice sessions. {@link ORCH_URL} unless set; a path on the
+   * page's own origin (`/api/orchestration`) works too. Set it before the chat starts.
+   */
+  orchestrationUrl: string;
+  /** The orchestrator's MCP server: `${orchestrationUrl}/mcp/v2` unless set. */
   orchestrationMcpUrl: string;
   siteMcpUrl: string;
+  /**
+   * The Buzz accounts the page's runs are paid from, in the order they are drained (civitai.com:
+   * `['blue', 'green']`). Set, every price before a run names them ("≈ 57 Buzz · Blue, then Green"),
+   * a finished run says which paid, and the assistant is told the order. Unset, prices show as before.
+   */
+  buzzAccounts?: BuzzAccount[];
   /** New viewers' "ask before spending more than" limit, in Buzz; 0 asks every time. */
   autoRunLimit: number;
   /**
@@ -66,10 +83,19 @@ export const OUTPUT_TOKENS_MIN = 1_024;
 export const OUTPUT_TOKENS_MAX = 32_768;
 export const DEFAULT_OUTPUT_TOKENS = 16_384;
 
+/** `orchestrationMcpUrl` as the page set it; unset, it follows `orchestrationUrl`. */
+let ownOrchestrationMcpUrl: string | undefined;
+
 export const chatConfig: ChatConfig = {
   name: 'Civitai Chat',
   model: 'civitai/qwen3.8',
-  orchestrationMcpUrl: `${ORCH_URL}/mcp/v2`,
+  orchestrationUrl: ORCH_URL,
+  get orchestrationMcpUrl() {
+    return ownOrchestrationMcpUrl ?? `${orchestrationUrl()}/mcp/v2`;
+  },
+  set orchestrationMcpUrl(url: string) {
+    ownOrchestrationMcpUrl = url;
+  },
   siteMcpUrl: 'https://mcp.civitai.com/mcp',
   autoRunLimit: 0,
   maxOutputTokens: DEFAULT_OUTPUT_TOKENS,
@@ -86,6 +112,20 @@ export function outputTokenCap(value?: unknown): number {
   const pick = (candidate: unknown): number | undefined =>
     typeof candidate === 'number' && Number.isFinite(candidate) ? Math.min(OUTPUT_TOKENS_MAX, Math.max(OUTPUT_TOKENS_MIN, Math.round(candidate))) : undefined;
   return pick(value) ?? pick(chatConfig.maxOutputTokens) ?? DEFAULT_OUTPUT_TOKENS;
+}
+
+/**
+ * `chatConfig.orchestrationUrl`, a path taken against the page's own address (the model client needs
+ * an absolute URL), without trailing slashes so paths join onto it with one.
+ */
+export function orchestrationUrl(): string {
+  let url = chatConfig.orchestrationUrl;
+  try {
+    url = new URL(url, globalThis.location?.href).href;
+  } catch {
+    // A path with no page to take it against (Node) stays as it is.
+  }
+  return url.replace(/\/+$/, '');
 }
 
 /** Changes what every chat on the page uses from its next reply; call it before the first chat starts. */

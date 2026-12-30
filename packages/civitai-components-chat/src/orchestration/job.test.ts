@@ -1,6 +1,7 @@
 import type { Workflow } from '@civitai/sdk';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { configureChat } from '../config.js';
 import { controllable, flush, imageStep, toolResult, workflow } from '../test-support/fakes.js';
 import { decide } from '../ux/spending.js';
 import { GenerationJob, type JobDeps, type JobToolInfo } from './job.js';
@@ -238,5 +239,40 @@ describe('GenerationJob', () => {
       job.apply(blurred(false));
       expect(job.locked).toBe(false);
     });
+  });
+});
+
+describe('GenerationJob and the Buzz accounts', () => {
+  afterEach(() => configureChat({ buzzAccounts: [] }));
+
+  it('tells the assistant the account order only when the page set one', async () => {
+    const plain = setup(MODERN, 0);
+    await plain.job.start();
+    expect(plain.job.summary()).not.toHaveProperty('buzzAccounts');
+    expect(plain.job.summary().note).toContain('approve about 44 Buzz on the card');
+
+    configureChat({ buzzAccounts: ['blue', 'green'] });
+    const { job } = setup(MODERN, 0);
+    await job.start();
+    expect(job.state).toBe('awaiting_confirmation');
+    expect(job.summary()).toMatchObject({ estimatedBuzz: 44, buzzAccounts: ['blue', 'green'] });
+    expect(job.summary().note).toContain('approve about 44 Buzz from Blue, then Green on the card');
+  });
+
+  it("reads what paid from the finished workflow's transactions", async () => {
+    const { job, feed } = setup();
+    await job.start();
+    expect(job.paid).toBeNull();
+    feed.push(
+      workflow({
+        id: '7-20260923120000000',
+        status: 'succeeded',
+        steps: [imageStep([{ id: 'a', url: 'https://x/a' }])] as never,
+        transactions: { list: [{ type: 'debit', amount: 30, accountType: 'blue' }, { type: 'debit', amount: 14, accountType: 'green' }] },
+      } as never),
+    );
+    feed.end();
+    await flush();
+    expect(job.paid).toEqual({ total: 44, parts: [{ account: 'blue', amount: 30 }, { account: 'green', amount: 14 }] });
   });
 });
