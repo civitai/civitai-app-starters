@@ -1,3 +1,7 @@
+import type { BuzzAccount } from './ux/buzz-accounts.js';
+
+export type { BuzzAccount };
+
 export const ORCH_URL = 'https://orchestration.civitai.com';
 export const SITE_URL = 'https://civitai.com';
 /** civitai.com shows safe content only; the same site with mature content is civitai.red. */
@@ -39,6 +43,12 @@ export interface ChatConfig {
   /** The orchestrator's MCP server: `${orchestrationUrl}/mcp/v2` unless set. */
   orchestrationMcpUrl: string;
   siteMcpUrl: string;
+  /**
+   * The Buzz accounts the page's runs are paid from, in the order they are drained (civitai.com:
+   * `['blue', 'green']`). Set, every price before a run names them ("≈ 57 Buzz · Blue, then Green"),
+   * a finished run says which paid, and the assistant is told the order. Unset, prices show as before.
+   */
+  buzzAccounts?: BuzzAccount[];
   /** New viewers' "ask before spending more than" limit, in Buzz; 0 asks every time. */
   autoRunLimit: number;
   /**

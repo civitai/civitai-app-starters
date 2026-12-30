@@ -4,6 +4,8 @@ import { ulid } from 'ulid';
 import { GenerationJob, toolInfo, type JobState, type JobToolInfo } from '../orchestration/job.js';
 import type { JobManager } from '../orchestration/jobs.js';
 import { panelRunId } from '../store/attachments.js';
+import { chatConfig, type BuzzAccount } from '../config.js';
+import { accountOrder } from '../ux/buzz-accounts.js';
 import type { HumanError } from '../ux/humanize.js';
 import type { Price } from '../ux/spending.js';
 import { isAskPanel, missingRequired, normalizeValues, renderAsk, renderRun, withSeeds, type PanelSpec, type PanelValue, type PanelValues } from './spec.js';
@@ -57,6 +59,8 @@ export interface PanelSummary {
   version: number;
   values: PanelValues;
   estimatedBuzz?: number;
+  /** The accounts that Buzz comes from, in order, when the page named them. */
+  buzzAccounts?: BuzzAccount[];
   /** Ends the reply: the next move is the viewer's button press. */
   awaitsUser?: true;
   note: string;
@@ -312,12 +316,14 @@ export class Panel extends EventTarget {
         note: `The panel is on screen and your reply ends here. When the user presses ${this.spec.button ?? 'Run'}, its message comes to you as their next message; only then do what it asks. To change it later, call update_panel with panel "${this.handle}".`,
       };
     }
-    const price = this.price ? ` Each run costs about ${this.price.total} Buzz.` : '';
+    const accounts = chatConfig.buzzAccounts?.length ? chatConfig.buzzAccounts : undefined;
+    const price = this.price ? ` Each run costs about ${this.price.total} Buzz${accounts ? ` from ${accountOrder(accounts)}` : ''}.` : '';
     return {
       panel: this.handle,
       version: this.version,
       values: this.values,
       ...(this.price ? { estimatedBuzz: this.price.total } : {}),
+      ...(this.price && accounts ? { buzzAccounts: [...accounts] } : {}),
       note: `The panel is on screen. The user changes the settings and presses Run themselves; runs do not need you.${price} Say in one short sentence what they can do with it; do not list the settings. To change it later, call update_panel with panel "${this.handle}" instead of opening another.`,
     };
   }

@@ -1062,6 +1062,17 @@ cannot call tools and must say where things stand; a reply that used every step 
 which asks the assistant to carry on. In Settings the viewer may set their own **Longest reply step**
 (`maxOutputTokens`), which wins over the page's; conversation titles always use the default model.
 
+`buzzAccounts` names the Buzz accounts the page's runs are paid from, in the order they are drained:
+civitai.com charges `['blue', 'green']`, civitai.red `['blue', 'yellow']`. Unset (the default), prices
+show as before. Set, every price before a run names them: the generation card's price and its
+"Costs about 57 Buzz from Blue, then Green. Make it?", the not-enough-Buzz note, and a panel's Run
+button ("Run · ≈ 57 Buzz · Blue, then Green"). A finished run whose workflow records what it took says
+what paid instead of the quote: "Paid 150 · Blue", or across accounts "Paid 150 · 100 Blue + 50 Green"
+(a run that records nothing keeps the price). The assistant is told the order too (`buzzAccounts` beside
+`estimatedBuzz` in a run's or panel's result), so it can say it in words. Each account name on the card
+is its own part, `buzz-account buzz-account-<account>`, for the page to colour; the name is always in
+the text, so colour is never all that tells them apart.
+
 Each chat has its own model. The button beside the add-file button shows it and opens a searchable
 list: the default, `models`, the orchestrator's own models, and the OpenRouter models the
 orchestrator routes that cost at most $8 per million output tokens and support tool calls (the

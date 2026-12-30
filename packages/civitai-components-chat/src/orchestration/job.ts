@@ -1,11 +1,12 @@
 import { isTerminal, type Workflow } from '@civitai/sdk';
 
-import { APP_TAG, JOB_TAG, conversationTag } from '../config.js';
+import { APP_TAG, JOB_TAG, chatConfig, conversationTag, type BuzzAccount } from '../config.js';
 import type { McpConnection } from '../mcp/clients.js';
 import { mcpResultToText, structuredOf, workflowIdOf } from '../mcp/result.js';
 import { resultId } from '../store/attachments.js';
 import type { Attachment, JobMetadata } from '../types.js';
 import { humanize, humanizeText, type HumanError } from '../ux/humanize.js';
+import { accountOrder, paidOf, type Paid } from '../ux/buzz-accounts.js';
 import type { Price } from '../ux/spending.js';
 import type { OrchestrationApi } from './api.js';
 import { failureOf, progressOf, readOutputs, type ResultMedia } from './outputs.js';
@@ -59,6 +60,8 @@ export interface JobSummary {
   job: string;
   status: JobState;
   estimatedBuzz?: number;
+  /** The accounts that Buzz comes from, in order, when the page named them (`configureChat({ buzzAccounts })`). */
+  buzzAccounts?: BuzzAccount[];
   results?: { id: string; kind: string; width?: number; height?: number; seconds?: number }[];
   /** What the service said when the job failed, so the assistant can explain instead of guessing. */
   reason?: string;
@@ -354,6 +357,11 @@ export class GenerationJob extends EventTarget {
     this.#run?.abort();
   }
 
+  /** What paid for it, by account, once its workflow records debits; `null` before then or when it records none. */
+  get paid(): Paid | null {
+    return paidOf(this.workflow);
+  }
+
   /** Buzz this job has cost, as best known: the workflow's own figure once it has one, else the quote. */
   get spent(): number {
     if (this.state !== 'submitting' && this.state !== 'running' && this.state !== 'succeeded' && this.state !== 'canceled') return 0;
@@ -404,7 +412,9 @@ export class GenerationJob extends EventTarget {
   }
 
   summary(): JobSummary {
-    const base = { job: this.id, status: this.state, estimatedBuzz: this.price?.total };
+    const accounts = chatConfig.buzzAccounts?.length ? chatConfig.buzzAccounts : undefined;
+    const base = { job: this.id, status: this.state, estimatedBuzz: this.price?.total, ...(accounts ? { buzzAccounts: [...accounts] } : {}) };
+    const from = accounts ? ` from ${accountOrder(accounts)}` : '';
     switch (this.state) {
       case 'running':
       case 'submitting':
@@ -416,7 +426,7 @@ export class GenerationJob extends EventTarget {
       case 'awaiting_confirmation':
         return {
           ...base,
-          note: `Not started: waiting for the user to approve${this.price ? ` about ${this.price.total} Buzz` : ''} on the card. Nothing is being made yet. Reply in one short sentence of this form: "I've set up <what it will make> — it starts once you OK it on the card." Do not call the tool again.`,
+          note: `Not started: waiting for the user to approve${this.price ? ` about ${this.price.total} Buzz${from}` : ''} on the card. Nothing is being made yet. Reply in one short sentence of this form: "I've set up <what it will make> — it starts once you OK it on the card." Do not call the tool again.`,
         };
       case 'rejected':
         return {

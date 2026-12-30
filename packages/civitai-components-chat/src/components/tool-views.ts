@@ -4,7 +4,7 @@ import { until } from 'lit/directives/until.js';
 import type { TurnPart } from '../agent/parts.js';
 import { DISPATCH_AGENT, isSubagentOutput, subagentResultOf, type SubagentStatus } from '../agent/subagent-result.js';
 import type { SubagentTracker } from '../agent/subagents.js';
-import { AUTO_RUN_STEPS } from '../config.js';
+import { AUTO_RUN_STEPS, chatConfig } from '../config.js';
 import type { JobManager } from '../orchestration/jobs.js';
 import type { Panel, PanelManager } from '../panels/panel.js';
 import { CLOSE_PANEL, OPEN_PANEL, UPDATE_PANEL } from '../panels/tools.js';
@@ -58,7 +58,7 @@ const job: ToolView = {
     const output = part.output as { job?: string } | undefined;
     const found = ctx.jobs.byToolCall(part.toolCallId) ?? (output?.job ? ctx.jobs.get(output.job) : undefined);
     if (!found) return undefined;
-    return html`<civitai-chat-generation-card .job=${found} ?adjustable=${found.tool.name === 'run_step' && !found.panel} .actions=${mediaActions(ctx.posts)} .raiseSteps=${AUTO_RUN_STEPS}></civitai-chat-generation-card>`;
+    return html`<civitai-chat-generation-card .job=${found} ?adjustable=${found.tool.name === 'run_step' && !found.panel} .actions=${mediaActions(ctx.posts)} .raiseSteps=${AUTO_RUN_STEPS} .buzzAccounts=${chatConfig.buzzAccounts ?? []}></civitai-chat-generation-card>`;
   },
 };
 
